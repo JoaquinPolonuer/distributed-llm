@@ -1,0 +1,191 @@
+# Inferencia distribuida en Macs con MLX
+
+Una Mac coordina la generación y también ejecuta la primera parte del modelo.
+Cada Mac adicional ejecuta un tramo consecutivo de capas. La lista de máquinas
+se define antes de cada ejecución. Se procesa una consulta por vez, con selección
+greedy y sin generación especulativa.
+
+## Uso en la coordinadora
+
+Se necesita Apple Silicon, Metal, `uv`, `ssh` y `rsync`. La primera ejecución
+requiere Internet para instalar las dependencias y descargar
+[Qwen3-0.6B de 4 bits](https://huggingface.co/mlx-community/Qwen3-0.6B-4bit)
+con una revisión fija. El entorno usa Python 3.12 y las versiones de `uv.lock`.
+
+```bash
+./run "¿Cuál es la capital de Argentina? Respondé en una oración."
+./run "Contá del uno al cinco." --max-tokens 32 --verify
+```
+
+`./run` agrega una etapa por línea de `.cluster/hosts`, además de la
+coordinadora. Si el archivo no existe o está vacío, se ejecuta todo localmente.
+La lista es privada y se excluye de Git. Se puede cambiar entre ejecuciones.
+Los rangos de capas que imprime el programa incluyen ambos extremos.
+
+## Modelos grandes en cuatro Macs
+
+Los alias `qwen72` y `gemma31` fijan el modelo, la revisión y el reparto.
+Las cuatro Macs necesitan Internet para descargar directamente los rangos de
+bytes de sus propias capas. La coordinadora descarga también el tokenizador,
+la configuración y los índices en `.cluster/models/`. No necesita guardar una
+copia completa de ninguno de estos dos modelos.
+
+| Alias | Modelo denso | Capas en orden | Pesos por Mac (GiB) |
+|---|---|---|---|
+| `qwen72` | [Qwen2.5-72B-Instruct, 4 bits](https://huggingface.co/mlx-community/Qwen2.5-72B-Instruct-4bit) | 13, 18, 30, 19 | 7,28 / 8,28 / 13,79 / 8,74 |
+| `gemma31` | [Gemma 4-31B-IT, 8 bits](https://huggingface.co/mlx-community/gemma-4-31b-it-8bit) | 12, 17, 24, 7 | 7,19 / 8,17 / 11,59 / 3,43 |
+
+Se toma primero la coordinadora y después el orden de `.cluster/hosts`.
+El reparto presupone 16, 16, 24 y 24 GB de RAM y reserva más disco en
+la última Mac. Gemma usa solo texto, con atención global y de ventana
+deslizante. Los dos modelos usan generación greedy sin especulación.
+
+```bash
+# Descargar o reanudar las partes en paralelo entre las Macs
+uv run --frozen python -m elastic.fetch qwen72 gemma31
+
+# Volver a usar las partes descargadas
+./run "¿Cuánto es 16 + 16 + 24 + 24?" --model qwen72
+./run "¿Cuánto es 16 + 16 + 24 + 24?" --model gemma31
+```
+
+Una parte incompleta queda como `weights.part`. Al reanudar se comprueban la
+cabecera, los rangos HTTP y el tamaño esperado. Esta ruta no valida la suma
+SHA-256 del archivo original completo. El modo `--verify` requiere una copia
+local completa y se desactiva para estos alias. Cambiar el orden de las Macs
+o las cantidades con `--layers` puede requerir espacio para otras partes.
+
+## Sumar otra Mac
+
+1. Conectá las Macs a la misma red y mantenelas despiertas. En la otra Mac,
+   activá [Remote Login](https://support.apple.com/guide/mac-help/allow-a-remote-computer-to-access-your-mac-mchlp1066/mac)
+   en **System Settings → General → Sharing**. Habilitá solo el usuario elegido.
+   Con eso alcanza. Dejá apagados Remote Management y el acceso completo al disco.
+2. En la coordinadora, usá la clave dedicada del proyecto. Si todavía no existe,
+   creala una sola vez con `ssh-keygen -t ed25519 -f ~/.ssh/id_ed25519_distributed_llm -C distributed-llm`.
+   Para claves con contraseña, cargalas en tu agente SSH antes de ejecutar el programa.
+3. Desde la coordinadora, reemplazá el destino en este bloque. Verificá la huella de la
+   Mac al conectarte por primera vez. Ingresá la contraseña de ese usuario solo
+   en el pedido interactivo de SSH. La clave pública permite ejecutar comandos
+   con los permisos del usuario remoto. La opción `restrict` desactiva la
+   terminal interactiva y el reenvío de puertos y de agente.
+
+```bash
+host=usuario@otra-mac.local
+key="$HOME/.ssh/id_ed25519_distributed_llm"
+printf '\nrestrict %s\n' "$(cat "$key.pub")" | ssh -T "$host" \
+  'umask 077 && mkdir -p ~/.ssh && chmod 700 ~/.ssh && cat >> ~/.ssh/authorized_keys && chmod 600 ~/.ssh/authorized_keys'
+ssh -T -o BatchMode=yes -o IdentitiesOnly=yes -i "$key" "$host" 'uname -sm'
+```
+
+4. Cuando devuelva `Darwin arm64`, agregá esa Mac una sola vez.
+
+```bash
+mkdir -p .cluster
+printf '%s\n' "$host" >> .cluster/hosts
+./run "Decí hola." --verify
+```
+
+La primera vez se copia el ejecutable de uv desde la coordinadora y se instala
+el entorno del proyecto en `~/distributed-llm` en cada Mac remota. En las
+Macs migradas, `~/.distributed-llm` es un enlace al mismo directorio para
+mantener las rutas del entorno. uv también
+puede guardar Python y paquetes en su caché de usuario. Las Macs remotas
+necesitan Internet para esa instalación inicial. El programa usa las claves
+de host ya conocidas por SSH y falla si no puede conectarse a una Mac de la lista.
+
+Si una M5 falla al compilar un kernel `affine_qmm_t_nax` con el error
+`unsupported deferred-static-alloca-size`, agregá su destino SSH a
+`.cluster/metal-compat` en la coordinadora, una línea por destino, exactamente
+como aparece en `.cluster/hosts`. Esto selecciona `MLX_METAL_GPU_ARCH=applegpu_g16g`
+solo para ese proceso remoto. Sigue usando la GPU sin los kernels NAX.
+Para probar de nuevo la ruta nativa, quitá esa línea y corré con `--verify`.
+
+Para quitar una Mac del reparto, sacá su línea de `.cluster/hosts`. Para revocar
+la autorización, eliminá la línea de esa clave pública de
+`~/.ssh/authorized_keys` en esa Mac. Si ya no usás SSH, podés apagar Remote Login.
+
+## Modelo y reparto
+
+También se admiten directorios locales y repositorios de Qwen3 denso para MLX
+con atención completa. Para un repositorio se puede fijar el commit con
+`--revision`. La ruta local debe contener configuración, tokenizador y pesos
+`model*.safetensors`.
+
+```bash
+./run "Explicá la fotosíntesis." --model ~/Models/mlx/Qwen3-4B-4bit
+# Ejemplo para el modelo predeterminado de 28 capas y dos Macs
+./run "Hola" --layers 10,18
+```
+
+El reparto automático iguala la cantidad de capas, con una diferencia máxima
+de una capa. La coordinadora también guarda los embeddings, la normalización
+final y la proyección de salida, por lo que puede usar más memoria. Con
+`--layers` se indica la cantidad de capas de cada Mac en orden, empezando
+por la coordinadora. El programa no estima la RAM libre. Reservá margen
+para macOS, las activaciones y la caché KV de cada etapa.
+
+Para la ruta tradicional de checkpoint local o ID de Hugging Face, la
+coordinadora conserva el checkpoint completo en disco. Lee los tensores
+por bloques y guarda una copia repartida en `.cluster/<id>/` por cada modelo
+y distribución. Cada Mac remota recibe solo los pesos que le corresponden y los
+conserva en `~/distributed-llm/stages/`. Las transferencias interrumpidas
+pueden continuar desde el archivo `.part`. La Mac remota compara el SHA-256
+con el de la coordinadora antes de publicar los pesos. Los repartos anteriores permanecen
+en caché. Para liberar espacio, con los procesos detenidos se pueden borrar
+los subdirectorios de repartos viejos. Conservá `.cluster/hosts`.
+
+### Qwen3-32B a 3 bits en cuatro Macs
+
+Para el checkpoint local de 64 capas, con 16 GB en la coordinadora y
+16, 24 y 24 GB en las otras Macs en el orden de `.cluster/hosts`, ejecutá
+
+```bash
+./run "¿Por qué el cielo es azul? Respondé en una oración." \
+  --model "$HOME/Models/mlx/Qwen3-32B-3bit" --layers 11,13,20,20 --max-tokens 96
+```
+
+| Mac | Capas | Pesos en GiB |
+|---|---|---:|
+| Coordinadora | 0–10 | 2,82 |
+| Segunda | 11–23 | 2,58 |
+| Tercera | 24–43 | 3,97 |
+| Cuarta | 44–63 | 3,97 |
+
+Los pesos suman 13,35 GiB. La primera ejecución crea las partes en disco
+y transfiere unos 10,53 GiB por la red local. Conservá el argumento
+`--layers` para reutilizar las partes. Si lo omitís se crea otro reparto,
+con 16 capas por Mac. Evitá `--verify` en la coordinadora de 16 GB porque
+intenta cargar los 13,35 GiB completos además de la memoria de trabajo.
+
+Cada proceso carga su parte en MLX y mantiene la caché KV de sus capas.
+Las activaciones viajan en binario por sesiones SSH persistentes durante
+la consulta, pasando por la coordinadora entre etapas. La última etapa devuelve
+el último vector oculto a la coordinadora para elegir el próximo token. Al
+terminar se cierran los procesos remotos y se descarta el contexto.
+
+## Verificación
+
+`--verify` compara los IDs generados con el modelo completo de MLX-LM,
+incluido el token de fin si se emitió. **Usalo solo cuando el modelo completo
+quepa en la memoria de la coordinadora.**
+
+La CLI mide la sincronización y carga de las etapas por separado. El tiempo
+al primer token empieza cuando las etapas están listas e incluye procesar el
+prompt. La tasa de generación cuenta los tokens posteriores al primero hasta
+el último, incluido el de fin si se emitió. Para medir todo desde el arranque,
+incluida la preparación de las partes, anteponé `/usr/bin/time -p` al comando
+y leé el valor de `real`.
+
+Para probar sin consultar la lista de Macs, invocá el módulo directamente.
+Cada `--host local` agrega un proceso local. También se puede especificar
+un destino SSH por cada `--host`.
+
+```bash
+uv run --frozen python -m elastic "Hola" --host local --host local --verify
+uv run --frozen python -m unittest discover -v
+```
+
+Los tests crean modelos pequeños con pesos sintéticos en archivos temporales.
+Cubren el reparto, el protocolo binario, pesos compartidos y separados, el
+procesamiento del prompt por bloques, las posiciones de caché y el fin de generación.

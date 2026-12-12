@@ -1,0 +1,10 @@
+#!/bin/bash
+set -eu
+cd "$(dirname "$0")"
+if [[ -f .cluster/hosts ]]; then
+    while IFS= read -r host || [[ -n "$host" ]]; do
+        [[ -z "$host" || "$host" == \#* ]] && continue
+        set -- "$@" --host "$host"
+    done < .cluster/hosts
+fi
+exec uv run --frozen python -m elastic "$@"
