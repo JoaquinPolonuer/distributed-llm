@@ -1,0 +1,13 @@
+#!/bin/bash
+# Same two prompts per model. Each invocation starts with fresh KV caches.
+set -eu
+cd "$(dirname "$0")"
+math="Si cuatro computadoras tienen 16, 16, 24 y 24 GB de RAM, ¿cuánta memoria tienen en total? Explicá la cuenta en una sola oración."
+code="Escribí solo una función Python llamada unicos(xs) que elimine duplicados de una lista de enteros conservando el orden de aparición. Sin Markdown ni explicaciones."
+for prompt in "$math" "$code"; do
+    for model in qwen72 gemma31; do
+        printf '\n%s — %s\n' "$model" "$prompt"
+        /usr/bin/time -p ./run "$prompt" --model "$model" --max-tokens 64 \
+            --metrics .cluster/compare.jsonl
+    done
+done

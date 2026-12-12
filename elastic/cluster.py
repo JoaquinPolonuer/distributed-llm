@@ -122,10 +122,11 @@ class Worker:
         from .wire import receive, send
         send(self.process.stdin, x, self.rank, position)
         rows = 1 if self.last else x.shape[1]
-        result = receive(self.process.stdout, self.rank, position, self.width, rows)
+        result = receive(self.process.stdout, self.rank, position, self.width, rows, with_time=True)
         if result is None:
             raise EOFError(f"Se desconectó la etapa {self.rank}")
-        return result
+        hidden, self.compute_ns = result
+        return hidden
 
 
 @contextmanager

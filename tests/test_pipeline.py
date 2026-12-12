@@ -53,8 +53,10 @@ class PipelineTests(unittest.TestCase):
         for dtype in (mx.float16, mx.bfloat16, mx.float32):
             x = mx.arange(48).reshape(1, 3, 16).astype(dtype)
             buf = io.BytesIO()
-            send(buf, x, 1, 37)
+            send(buf, x, 1, 37, compute_ns=12345678)
             data = buf.getvalue()
+            _, duration = receive(io.BytesIO(data), 1, 37, 16, 3, with_time=True)
+            self.assertEqual(duration, 12345678)
             y = receive(io.BytesIO(data), 1, 37, 16, 3)
             self.assertEqual(x.dtype, y.dtype)
             self.assertTrue(mx.array_equal(x, y).item())
@@ -98,7 +100,16 @@ class PipelineTests(unittest.TestCase):
                 else:
                     stages.append(Stage(dirs[i]))
             prompt = [i % 256 for i in range(CHUNK + 7)]
-            actual = list(generate(stages, prompt, 5, set()))
+            stats = [] if subprocesses else None
+            actual = list(generate(stages, prompt, 5, set(), stats))
+            if subprocesses:
+                self.assertEqual([s["phase"] for s in stats], ["prefill"]*2 + ["decode"]*4)
+                for step in stats:
+                    self.assertEqual(step["stages"][0]["transport_s"], 0)
+                    for stage in step["stages"][1:]:
+                        self.assertGreater(stage["compute_s"], 0)
+                        self.assertGreater(stage["transport_s"], 0)
+                        self.assertGreater(stage["payload_bytes"], 0)
             self.assertEqual(len(actual), 5)
             self.assertEqual(actual, reference(path, prompt, 5, set()))
             self.assertEqual(stages[0].cache[0].offset, len(prompt) + 4)

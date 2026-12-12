@@ -1,4 +1,6 @@
 import json
+import sys
+from contextlib import contextmanager
 
 import mlx.core as mx
 import mlx.nn as nn
@@ -7,6 +9,25 @@ from mlx_lm.models.cache import KVCache, RotatingKVCache
 from mlx_lm.models import gemma4_text, qwen2, qwen3
 
 ARCH = {"qwen2": qwen2, "qwen3": qwen3, "gemma4_text": gemma4_text}
+
+
+@contextmanager
+def loaded_stage(path):
+    """Keep at most this shard resident during inference, within Metal's budget."""
+    previous = None
+    if mx.metal.is_available():
+        budget = mx.device_info()["max_recommended_working_set_size"]
+        size = (path / "weights.safetensors").stat().st_size
+        try:
+            previous = mx.set_wired_limit(min(size, budget))
+        except (ValueError, RuntimeError) as exc:
+            print(f"Metal no pudo mantener la etapa en memoria: {exc}", file=sys.stderr)
+    try:
+        yield Stage(path)
+    finally:
+        if previous is not None:
+            mx.synchronize()
+            mx.set_wired_limit(previous)
 
 
 class Blocks(nn.Module):

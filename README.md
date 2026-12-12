@@ -47,6 +47,9 @@ uv run --frozen python -m elastic.fetch qwen72 gemma31
 # Volver a usar las partes descargadas
 ./run "¿Cuánto es 16 + 16 + 24 + 24?" --model qwen72
 ./run "¿Cuánto es 16 + 16 + 24 + 24?" --model gemma31
+
+# Comparación corta con dos prompts iguales en ambos modelos
+./compare
 ```
 
 Una parte incompleta queda como `weights.part`. Al reanudar se comprueban la
@@ -170,12 +173,42 @@ terminar se cierran los procesos remotos y se descarta el contexto.
 incluido el token de fin si se emitió. **Usalo solo cuando el modelo completo
 quepa en la memoria de la coordinadora.**
 
+Cada proceso pide a Metal mantener los pesos de su etapa en memoria durante
+la consulta, hasta el tamaño de trabajo recomendado por el dispositivo.
+El límite anterior se restaura al salir.
+
 La CLI mide la sincronización y carga de las etapas por separado. El tiempo
 al primer token empieza cuando las etapas están listas e incluye procesar el
 prompt. La tasa de generación cuenta los tokens posteriores al primero hasta
 el último, incluido el de fin si se emitió. Para medir todo desde el arranque,
 incluida la preparación de las partes, anteponé `/usr/bin/time -p` al comando
 y leé el valor de `real`.
+
+### Medir red y cómputo
+
+Una vez instalados los entornos, corré los comandos en serie y con las
+descargas detenidas para evitar que compitan con la medición.
+
+```bash
+uv run --frozen python -m elastic.network
+./compare
+```
+
+La prueba de red usa las sesiones SSH de la LAN. Mide 40 viajes de ida y
+vuelta por tamaño tras tres de calentamiento. Envía 1 byte, 10,5 KiB
+(Gemma) y 16 KiB (Qwen2.5) por sentido. Mide además el caudal efectivo
+de 16 MiB en cada dirección, sin compresión. La mediana refleja una ida
+y vuelta típica. El percentil 95 permite detectar demoras ocasionales.
+
+`./compare` agrega una línea por consulta a `.cluster/compare.jsonl`.
+También se puede indicar `--metrics ruta.jsonl` en `./run`.
+Cada paso distingue el procesamiento del prompt (`prefill`) de la generación
+posterior al primer token (`decode`). Por etapa se informa el tiempo de
+cómputo sincronizado (`compute_s`), los bytes de activaciones en ambos
+sentidos (`payload_bytes`) y el tiempo restante del viaje (`transport_s`).
+Este último incluye SSH, copias, conversión y espera del proceso además de
+la red. La coordinadora también dedica tiempo a la proyección de salida y
+a decodificar el texto, fuera del tiempo por etapa.
 
 Para probar sin consultar la lista de Macs, invocá el módulo directamente.
 Cada `--host local` agrega un proceso local. También se puede especificar

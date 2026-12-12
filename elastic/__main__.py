@@ -2,31 +2,42 @@ import argparse
 import json
 import sys
 from contextlib import ExitStack
+from pathlib import Path
 from time import perf_counter
 
 from .checkpoint import DEFAULT_MODEL, prepare, resolve
 
 
-def generate(stages, tokens, limit, eos):
+def generate(stages, tokens, limit, eos, times=None):
     import mlx.core as mx
     from .wire import CHUNK
 
     first = stages[0]
     position = 0
 
-    def forward(ids):
+    def forward(ids, phase):
         nonlocal position
+        step = []
         x = first.embed(mx.array([ids]))
-        for stage in stages:
+        for rank, stage in enumerate(stages):
+            in_bytes = x.nbytes
+            start = perf_counter()
             x = stage.forward(x, position)
+            if times is not None:
+                elapsed = perf_counter() - start
+                compute = stage.compute_ns / 1e9 if rank else elapsed
+                step.append(dict(compute_s=compute, transport_s=elapsed-compute,
+                                 payload_bytes=in_bytes+x.nbytes if rank else 0))
+        if times is not None:
+            times.append(dict(phase=phase, position=position, rows=len(ids), stages=step))
         position += len(ids)
         return x
 
     for i in range(0, len(tokens), CHUNK):
-        x = forward(tokens[i:i + CHUNK])
+        x = forward(tokens[i:i + CHUNK], "prefill")
     for step in range(limit):
         if step:
-            x = forward([token])
+            x = forward([token], "decode")
         token = first.predict(x)
         yield token
         if token in eos:
@@ -54,13 +65,13 @@ def reference(folder, tokens, limit, eos):
     return result
 
 
-def run(paths, hosts, config, tokens, limit, tokenizer):
+def run(paths, hosts, config, tokens, limit, tokenizer, metrics=None):
     from .cluster import worker
-    from .model import Stage
+    from .model import loaded_stage
 
     with ExitStack() as stack:
         setup = perf_counter()
-        stages = [Stage(paths[0])]
+        stages = [stack.enter_context(loaded_stage(paths[0]))]
         for rank, host in enumerate(hosts, 1):
             stages.append(stack.enter_context(worker(
                 host, paths[rank], rank, config["hidden_size"], rank == len(hosts)
@@ -70,7 +81,8 @@ def run(paths, hosts, config, tokens, limit, tokenizer):
         decode.reset()
         start = perf_counter()
         print(f"Etapas listas en {start - setup:.2f} s (sincronización y carga)", file=sys.stderr)
-        for token in generate(stages, tokens, limit, tokenizer.eos_token_ids):
+        times = []
+        for token in generate(stages, tokens, limit, tokenizer.eos_token_ids, times):
             if not out:
                 first = perf_counter()
             out.append(token)
@@ -86,6 +98,14 @@ def run(paths, hosts, config, tokens, limit, tokenizer):
         if len(out) > 1:
             print(f"Después del primero, {(len(out) - 1) / (end - first):.2f} tokens/s",
                   file=sys.stderr)
+        if metrics is not None:
+            metrics.update(setup_s=start-setup, first_s=first-start, decode_s=end-first,
+                           prompt_tokens=len(tokens), output_tokens=len(out), steps=times)
+        if len(out) > 1:
+            transfers = sum(t["transport_s"] for s in times if s["phase"] == "decode"
+                            for t in s["stages"])
+            print(f"Transporte y conversión: {transfers/(end-first):.1%} de la generación "
+                  f"({1000*transfers/(len(out)-1):.1f} ms/token)", file=sys.stderr)
         return out
 
 
@@ -97,6 +117,7 @@ def main():
     p.add_argument("--host", action="append", default=[], help="usuario@Mac o local. Repetible")
     p.add_argument("--layers", help="Capas por Mac en orden, por ejemplo 10,18")
     p.add_argument("--max-tokens", type=int, default=64)
+    p.add_argument("--metrics", type=Path, help="Agregar tiempos por etapa en JSONL sin texto ni hosts")
     p.add_argument("--verify", action="store_true", help="Comparar con MLX-LM completo en esta Mac")
     args = p.parse_args()
     if args.max_tokens < 1:
@@ -129,7 +150,11 @@ def main():
         size = json.loads((path / "stage.json").read_text()).get("size")
         mb = (size or (path / "weights.safetensors").stat().st_size) / 2**20
         print(f"{host}  capas {a}–{b - 1}  {mb:.1f} MiB", file=sys.stderr)
-    result = run(paths, args.host, config, tokens, args.max_tokens, tokenizer)
+    metrics = dict(model=folder.name, layers=ranges)
+    result = run(paths, args.host, config, tokens, args.max_tokens, tokenizer, metrics)
+    if args.metrics:
+        with args.metrics.open("a") as f:
+            print(json.dumps(metrics), file=f)
     if args.verify:
         expected = reference(folder, tokens, args.max_tokens, tokenizer.eos_token_ids)
         if result != expected:
