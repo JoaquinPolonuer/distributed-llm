@@ -379,6 +379,8 @@ a:focus-visible,button:focus-visible { outline:2px solid var(--series-1); outlin
 #invitation a:hover,#more:hover { color:#d8e6ff }
 #model-name { color:#cbd6ea; font-size:clamp(15px,1.19vw,21px); font-weight:540; white-space:nowrap }
 #model-name span { color:#a9c4ff }
+#model-size { color:#e1eaff; font-size:clamp(14px,1.12vw,20px); font-weight:560; white-space:nowrap }
+#model-size::before { content:"·"; color:var(--text-secondary); margin-right:10px }
 #current { margin-right:6px }
 #coverage { margin-left:0; padding-left:13px }
 .title { flex-wrap:wrap }
@@ -392,8 +394,23 @@ a:focus-visible,button:focus-visible { outline:2px solid var(--series-1); outlin
 .usage tbody td,.usage tbody th:first-child { padding-top:6px }
 .speed .flex h2 { display:flex; align-items:baseline; flex-wrap:wrap; gap:4px 12px }
 .speed .flex h2 span { font-size:13px; color:var(--text-secondary); letter-spacing:0; font-weight:430 }
-.reading { white-space:nowrap }
+.speed { container-type:inline-size }
+.reading { display:flex; align-items:baseline; justify-content:flex-end; flex-wrap:wrap;
+  gap:0 9px; text-align:right; color:var(--good); min-height:31px; align-content:center }
+#phase { font-size:clamp(14px,1.1vw,19px); font-weight:540 }
+#measurement { white-space:nowrap; color:var(--text-secondary) }
+.reading[data-phase="running"] { color:#a4c4ff }
+.reading:is([data-phase="waiting"],[data-phase="preparing"]) { color:var(--warning) }
 .reading strong { color:#a4c4ff }
+.reading[data-phase="preparing"] strong,.reading[data-phase="done"] strong { color:inherit }
+.reading:is([data-phase="preparing"],[data-phase="done"]) #measurement { color:inherit }
+@container (max-width:430px) {
+  .speed .flex h2 { flex-direction:column; gap:0 }
+}
+@container (max-width:335px) {
+  .reading { gap:0 5px }
+  .reading strong { font-size:18px }
+}
 .feed .heading { border-bottom:none; padding-bottom:6px; flex-wrap:wrap; gap:4px }
 #queue { font-size:13px; color:var(--series-2) }
 #queue:empty { display:none }
@@ -997,6 +1014,9 @@ a:focus-visible,button:focus-visible { outline:2px solid var(--series-1); outlin
   font-size:clamp(11px,.91vw,14px); font-weight:650; letter-spacing:-.025em; white-space:nowrap
 }
 .macbook-screen span { color:#fff; text-shadow:0 1px 3px #000,0 0 6px #000b; padding-top:1px }
+.macbook:has(.macbook-ram) { width:clamp(66px,6.2vw,94px) }
+.macbook-screen:has(.macbook-ram) { place-content:center; line-height:1.06; padding-top:2px }
+.macbook-screen .macbook-ram { font-size:0.9315em; font-weight:740; letter-spacing:-.02em }
 .macbook-screen::before { content:""; position:absolute; top:-1px; width:18%; height:9%; background:#060810; border-radius:0 0 2px 2px }
 .macbook::after {
   content:""; position:absolute; inset:92% 0 0; border-radius:1px 1px 5px 5px;
@@ -1009,6 +1029,7 @@ a:focus-visible,button:focus-visible { outline:2px solid var(--series-1); outlin
   .machine-person .machine-name { font-size:15px; gap:4px }
   .machine-person .machine-job { font-size:12px }
   .macbook { width:56px }
+  .macbook:has(.macbook-ram) { width:62px }
 }
 @media(min-width:375px) and (max-width:540px) {
   .machine-heading { flex-direction:column; gap:6px }

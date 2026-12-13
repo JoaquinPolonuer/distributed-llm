@@ -42,19 +42,48 @@ function renderHeader(s) {
   const [label, cls] = SOURCE[s.source] || [s.source, ""];
   // Silence is only alarming in the middle of an answer. Between prompts
   // the cluster is idle on purpose.
-  const age = s.last_event_t == null ? null : s.now - s.last_event_t;
-  const answering = s.request && !s.request.done;
-  const stale = s.source === "live" && answering && age > 10;
+  const stale = s.source === "live" && requestStale(s);
   const blocked = s.source === "live" && (!s.coverage.total || s.coverage.holes.length || s.coverage.loading);
   const badge = $("source");
   badge.className = `badge ${cls}${stale || blocked ? " stale" : ""}`;
-  badge.textContent = stale ? `Sin datos hace ${Math.round(age)} s`
-    : blocked ? (s.coverage.holes.length ? "Modelo no disponible" : "Esperando al modelo")
+  badge.textContent = blocked ? (s.coverage.holes.length ? "Modelo no disponible" : "Esperando al modelo")
+    : stale ? `Sin datos hace ${Math.round(s.now - s.last_event_t)} s`
     : s.ended && s.source !== "live" ? `${label} · terminó` : label;
   if (s.invalid) badge.title = `${s.invalid} líneas inválidas ignoradas`;
+  if (blocked || stale || s.ended) return badge.textContent;
 }
 
 // ---------- tok/s over time ----------
+
+function showReading(phase, label, value = "", unit = "") {
+  $("reading").dataset.phase = phase;
+  if ($("phase").textContent !== label) $("phase").textContent = label;
+  $("measurement").hidden = !value;
+  $("rate").textContent = value;
+  $("unit").textContent = unit;
+}
+
+function renderReading(s, room, warning) {
+  if (warning) return showReading("waiting", warning);
+  const req = s.request;
+  if (req && !req.done) {
+    if (req.tokens === 0) {
+      const label = req.mode === "batch" ? "Procesando preguntas" : "Procesando la pregunta";
+      return showReading("preparing", label, fmt(Math.max(0, s.now - req.started), 1), "s");
+    }
+    return showReading("running", "Generando", s.rate > 0 ? fmt(s.rate, 2) : "", "tok/s");
+  }
+  // The room may announce a new turn before its first telemetry event.
+  if (room?.running_count > 0) return showReading("preparing", "Consulta en curso");
+  const receipt = req && s.receipts?.find(r => r.id === req.id);
+  if (receipt && s.now - receipt.ended < 7) {
+    if (!receipt.tokens) return showReading("waiting", "Sin respuesta");
+    const label = req.mode === "batch" ? "Lote completado" : "Respuesta completada";
+    return showReading("done", label, fmt(receipt.ended - receipt.started, 1), "s");
+  }
+  if (room?.waiting > 0) return showReading("waiting", "Consultas en cola");
+  showReading("ready", "Listo para recibir consultas");
+}
 
 let chartHover = null;
 function renderChart(s) {
@@ -198,11 +227,15 @@ function deviceName({name,slot}) {
   return !clusterId && slot!=null ? "Mac de "+name : name;
 }
 
-function machineHeading(person, node) {
+function machineHeading(person, node, capacity) {
   const heading=el("span",{class:"machine-heading"});
   const laptop=el("span",{class:"macbook","aria-hidden":"true"});
   const screen=el("span",{class:"macbook-screen"});
   if (/^M\d+(?: (?:Pro|Max|Ultra))?$/i.test(person.chip)) screen.append(el("span",{},person.chip));
+  if (capacity) {
+    laptop.title = capacity + " de RAM instalada";
+    screen.append(el("span",{class:"macbook-ram"},capacity));
+  }
   laptop.append(screen,el("i",{class:node.status==="up"?"on":"off"}));
   const owner=el("span",{class:"machine-person"});
   const label=el("span",{class:"machine-name"});
@@ -212,7 +245,7 @@ function machineHeading(person, node) {
   return heading;
 }
 
-function machine(n, next, knownModel) {
+function machine(n, next, knownModel, capacity) {
   const draft=n.role==="drafter", person=profile(n);
   const count=layerCount(n);
   const caption=draft ? "Modelo auxiliar" : count ? plural(count,"capa","capas") : "Sin capas";
@@ -227,9 +260,9 @@ function machine(n, next, knownModel) {
   graphic.setAttribute("aria-hidden","true");
   const status=el("span",{class:"layer-count"},caption);
   if (n.status!=="up") status.append(el("span",{class:"warning"}," · "+STATUS[n.status]));
-  button.append(machineHeading(person,n),graphic,status);
+  button.append(machineHeading(person,n,capacity),graphic,status);
   if (bytes) button.append(el("span",{class:"machine-weight",title:"Tamaño de los pesos asignados a este equipo"},weight));
-  button.setAttribute("aria-label",[deviceName(person),person.chip,person.job,STATUS[n.status],caption,
+  button.setAttribute("aria-label",[deviceName(person),person.chip,capacity && capacity+" de RAM",person.job,STATUS[n.status],caption,
     bytes?weight:"","Ver detalles"].filter(Boolean).join(" · "));
   button.onclick=()=>{
     selectedMachine=n.id;
@@ -354,13 +387,19 @@ function usage(box, cpu, ram) {
 }
 
 // BEGIN TRANSFER STATE
+function requestStale(s) {
+  // Before the first token, a healthy batch can go over 18 s without a step.
+  const limit = s.request?.tokens === 0 ? 30 : 10;
+  return !!s.request && !s.request.done && s.last_event_t != null && s.now - s.last_event_t > limit;
+}
+
 function flowActive(s, connected, targets, room) {
   if (!connected || s.ended || !s.coverage?.total || s.coverage.loading || s.coverage.holes.length ||
       targets.length<2 || targets.some(n=>n.status!=="up")) return false;
   const working=!!s.request && !s.request.done;
-  const fresh=s.last_event_t!=null && s.now-s.last_event_t<10;
+  if (requestStale(s)) return false;
   const processing=room?.running_count>0 || room?.responses?.some(r=>r.status==="running");
-  return !!((working && fresh) || (s.source==="live" && processing && (working || !s.request)));
+  return !!((working && s.last_event_t!=null) || (s.source==="live" && processing && (working || !s.request)));
 }
 // END TRANSFER STATE
 let topology, lastPlacement;
@@ -386,6 +425,10 @@ function renderMachines(s, cpu, ram) {
     if (knownModel) heading.replaceChildren("Qwen2.5 ",el("span",{},"72B"));
     else heading.textContent=name;
   }
+  const size = $("model-size");
+  size.hidden = !knownModel;
+  const weight = knownModel ? weightSize(shardBytes([0, cov.total])) + " en total" : "";
+  if (size.textContent !== weight) size.textContent = weight;
   if (knownModel && !missing && !cov.loading) {
     $("coverage").textContent = cov.total+" capas distribuidas";
   }
@@ -408,11 +451,16 @@ function renderMachines(s, cpu, ram) {
     : "";
   $("flow").hidden=!fresh;
   const grid = $("machines");
-  const key = JSON.stringify([nodes,knownModel]);
+  // Match the resource dialog by physical Mac, even when the layer order changes.
+  const capacities = nodes.map(n => {
+    const total = ram?.[profile(n).slot]?.total;
+    return Number.isFinite(total) && total > 0 ? gb(total) : "";
+  });
+  const key = JSON.stringify([nodes,knownModel,capacities]);
   if (key!==topology) {
     topology=key;
     grid.style.setProperty("--cols",Math.max(1,nodes.length));
-    grid.replaceChildren(...nodes.map((n,i)=>machine(n,i<targets.length-1,knownModel)));
+    grid.replaceChildren(...nodes.map((n,i)=>machine(n,i<targets.length-1,knownModel,capacities[i])));
     if (!nodes.length) grid.append(el("p",{class:"empty"},"Esperando la distribución de capas…"));
   }
   const active = flowActive(s,online,targets,roomAvailable()?board:null);
@@ -669,11 +717,11 @@ function updateTurn(view,turn) {
   card.className="turn "+turn.status;
   const amount=live ? turn.estimated || turn.tokens : turn.tokens;
   const suffix=amount ? (live && turn.estimated ? "≈ " : "")+plural(amount,"token","tokens") : "";
-  meta.textContent=waiting ? "En cola" : live ? ["Generando",suffix].filter(Boolean).join(" · ") : suffix;
+  meta.textContent=waiting ? "En cola" : live && turn.reply ? ["Generando",suffix].filter(Boolean).join(" · ") : suffix;
   answer.hidden=waiting && !turn.reply;
   if (line.textContent!==turn.reply) line.textContent=turn.reply;
   note.textContent=turn.status==="error" ? "Respuesta interrumpida" :
-    live && !turn.reply ? "Escribiendo…" : !turn.reply && !waiting ? "Sin respuesta" : "";
+    live && !turn.reply ? "Procesando la pregunta…" : !turn.reply && !waiting ? "Sin respuesta" : "";
 }
 
 function showRoom(room) {
@@ -956,7 +1004,7 @@ function details(s) {
 function render(s) {
   latest = s;
   const room=s.source==="demo" ? demoData(s) : s.source==="live" ? board : null;
-  renderHeader(s);
+  const warning = renderHeader(s);
   if (!detailOpen()) {
     if (online) {
       const [label, cls] = SOURCE[s.source] || [s.source, ""];
@@ -965,7 +1013,7 @@ function render(s) {
     }
     return;
   }
-  $("rate").textContent=fmt(s.rate,2);
+  renderReading(s, room, warning);
   $("acceptance").textContent=pct(s.stats.acceptance);
   $("acceptance").title=`${s.stats.accepted} de ${s.stats.drafted} propuestas`;
   $("per-verify").textContent=fmt(s.stats.tokens_per_verification,2);
@@ -1698,6 +1746,7 @@ function disconnected() {
   online=false;
   $("source").className = "badge stale";
   $("source").textContent = "Reconectando…";
+  showReading("waiting", "Reconectando…");
   $("machines").classList.remove("running","drafting");
   refreshMachineDialog();
 }
