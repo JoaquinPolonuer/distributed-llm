@@ -8,14 +8,24 @@ from pathlib import Path
 def summarize(rows):
     groups = defaultdict(list)
     refs = {}
+    schedules = set()
     for row in rows:
+        schedules.add((tuple(row.get("modes", ("serial", "one", "branches"))),
+                       row.get("repeats")))
         if row["mode"] == "greedy":
+            if row["prompt_hash"] in refs:
+                raise ValueError("Referencia greedy repetida")
             refs[row["prompt_hash"]] = row["ids"]
         else:
             groups[row["mode"]].append(row)
-    if set(groups) != {"serial", "one", "branches"} or not refs:
+    if len(schedules) != 1:
+        raise ValueError("Faltan datos o se mezclaron corridas")
+    modes, repeats = schedules.pop()
+    if not modes or set(groups) != set(modes) or not refs:
         raise ValueError("Faltan modos o referencias greedy")
-    pairs = Counter((r["prompt_hash"], r["trial"]) for r in groups["serial"])
+    pairs = Counter((r["prompt_hash"], r["trial"]) for r in groups[modes[0]])
+    if repeats is not None and set(pairs) != {(p, t) for p in refs for t in range(repeats)}:
+        raise ValueError("Faltan repeticiones")
     if set(p for p, _ in pairs) != set(refs) or max(pairs.values()) > 1:
         raise ValueError("Corrida incompleta o repetida")
     if len({r["k"] for group in groups.values() for r in group}) != 1:

@@ -22,7 +22,7 @@ function colorOf(id) {
 const ROLE = { coordinator: "coordina y verifica", target: "72B", drafter: "propone tokens" };
 const STATUS = { up: "En línea", joining: "Cargando", down: "Fuera" };
 const SOURCE = { live: ["En vivo", "live"], replay: ["Repetición", "replay"], demo: ["Simulado", "demo"] };
-const MODE = { serial: "en serie", one: "una rama", branches: "ramas" };
+const MODE = { serial: "en serie", one: "una rama", branches: "ramas", adaptive: "ramas adaptativas" };
 
 function el(tag, attrs = {}, text) {
   const node = tag.startsWith("svg:") ? document.createElementNS(SVG, tag.slice(4)) : document.createElement(tag);

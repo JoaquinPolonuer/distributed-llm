@@ -57,4 +57,10 @@ Si se corta la conexión, agregar `--resume` al primer comando. Comparar los seg
 
 ## Después de la cascada
 
+El modo opcional [`adaptive`](../README.md#anticipación-adaptativa) ya está
+disponible en `elastic.ssd` y `elastic.live`. Conserva el orden de capas del
+drafter. Los [resultados del 1.5B con 0.5B](../BENCHMARK.md#anticipación-adaptativa-en-una-mac)
+son locales. Falta contrastar `serial`, `branches` y `adaptive` en el reparto A
+con el 72B y el 1.5B por Wi-Fi.
+
 Probar consultas simultáneas con turnos entre etapas y agrupación continua de pedidos. Medir tiempo al primer token, pausa entre tokens por usuario y producción total del clúster. Si aumenta la demanda, evaluar grupos independientes de Macs y cómo redistribuir las capas cuando una máquina entra o sale. Estas pruebas todavía están pendientes.

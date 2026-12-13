@@ -5,6 +5,10 @@ import mlx.core as mx
 
 
 def prepare_branches(model, ids, pos, candidates, k, eos, mode, remaining):
+    return list(iter_branches(model, ids, pos, candidates, k, eos, mode, remaining))
+
+
+def iter_branches(model, ids, pos, candidates, k, eos, mode, remaining):
     """Guess the correction at each cut, or the bonus after full acceptance."""
     stage = model.stages[0]
     stage.rewind(pos)
@@ -21,7 +25,6 @@ def prepare_branches(model, ids, pos, candidates, k, eos, mode, remaining):
 
     # Longest prefix first. Each shorter branch can trim the previous KV
     # suffix, so there is only one cache and no need to clone the model.
-    branches = []
     cuts = range(len(candidates), -1, -1) if mode == "branches" else [len(candidates)]
     for cut in cuts:
         n = min(k, remaining - cut - 2)
@@ -29,8 +32,7 @@ def prepare_branches(model, ids, pos, candidates, k, eos, mode, remaining):
         if n <= 0 or token in eos or any(t in eos for t in candidates[:cut]):
             continue
         continuation = model.propose([token], pos + len(ids) + cut, n, eos)
-        branches.append([[*candidates[:cut], token], continuation])
-    return branches
+        yield [[*candidates[:cut], token], continuation]
 
 
 def span(events, lane, kind, start, end, compute=None):

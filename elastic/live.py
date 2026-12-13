@@ -126,7 +126,7 @@ def main():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("prompt", nargs="?", help="Sin prompt, lee uno por línea de stdin")
     p.add_argument("--k", type=int, choices=range(1, 9), default=4)
-    p.add_argument("--mode", choices=("serial", "one", "branches"), default="branches")
+    p.add_argument("--mode", choices=("serial", "one", "branches", "adaptive"), default="branches")
     p.add_argument("--max-tokens", type=int, default=128)
     p.add_argument("--telemetry", type=Path, default=Path(".cluster/live.jsonl"))
     args = p.parse_args()

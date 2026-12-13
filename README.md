@@ -148,6 +148,33 @@ iguales antes y después. Ese resto incluye SSH, copias y espera del proceso.
 La inactividad indica tiempo sin trabajo ni intercambio registrado para esa
 consulta. Una Mac puede estar ejecutando otras tareas en ese intervalo.
 
+### Anticipación adaptativa
+
+Con `--mode adaptive` el drafter entrega cada rama apenas termina de calcularla.
+Empieza por el prefijo más largo e intenta hasta cinco ramas. Después de la
+primera, estima si entra otra dentro del 80% de la media móvil del tiempo de
+verificación. Si el 72B termina primero y el drafter sigue ocupado, puede
+seguir generando por su cuenta. Solo reutiliza una continuación si llegó a
+tiempo y coincide exactamente con lo confirmado. Antes de cerrar la consulta
+se termina de leer cualquier respuesta pendiente.
+
+Para comparar en las cuatro Macs, usá un archivo nuevo y elegí los modos.
+Sin `--mode`, `elastic.ssd` sigue comparando `serial`, `one` y `branches`.
+
+```bash
+uv run --frozen python -u -m elastic.ssd --mode serial branches adaptive --k 4 --repeats 3 --output .cluster/adaptive.jsonl
+uv run --frozen python -m elastic.ssd_report .cluster/adaptive.jsonl
+```
+
+Para usarlo en el [tablero en vivo](dashboard/README.md), ejecutá
+`uv run --frozen python -u -m elastic.live --mode adaptive` en la coordinadora.
+El modo predeterminado de `elastic.live` sigue siendo `branches`.
+
+El modo adaptativo conserva las capas originales de ambos modelos. La búsqueda
+de recorridos alternativos solo se activa en el [experimento local](benchmarks/mezcla-local.md).
+Los [resultados locales](BENCHMARK.md#anticipación-adaptativa-en-una-mac)
+se midieron con el 1.5B y el 0.5B. Queda medir el 72B en cuatro Macs.
+
 ## Sumar otra Mac
 
 1. Conectá las Macs a la misma red y mantenelas despiertas. En la otra Mac,

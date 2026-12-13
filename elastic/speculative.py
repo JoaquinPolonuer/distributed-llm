@@ -61,6 +61,10 @@ def serve_draft(stage, reader, writer):
     model = Pipeline([stage])
     for line in reader:
         request = json.loads(line)
+        if isinstance(request, dict):
+            from .adaptive import serve_request
+            serve_request(model, request, writer)
+            continue
         pos, ids, n, eos, *ahead = request
         if not 0 <= n < CHUNK or not 0 < len(ids) <= stage.args.max_position_embeddings:
             raise ValueError("Pedido de draft inválido")
@@ -120,10 +124,15 @@ def decode(target, draft, prompt, eos, limit, k, *, mode="serial", trace=False, 
     """
     if not prompt or limit < 1 or not 0 <= k < CHUNK or (k and draft is None):
         raise ValueError("Parámetros de generación inválidos")
-    if mode not in ("serial", "one", "branches"):
+    if mode not in ("serial", "one", "branches", "adaptive"):
         raise ValueError("Modo de especulación desconocido")
     if mode != "serial" and (not isinstance(draft, Dedicated) or not 1 <= k <= 8):
         raise ValueError("Las ramas requieren drafter dedicado y K entre 1 y 8")
+    if mode == "adaptive":
+        from .adaptive import Policy, adaptive_decode
+        policy = Policy(k=k, branches=min(k + 1, 5))
+        return adaptive_decode(target, draft, prompt, eos, limit, policy,
+                               trace=trace, on_step=on_step)
     # Only the blocking SSH exchange runs in the background. The 72B stays
     # on its original thread, and each remote model has a single owner.
     with (ThreadPoolExecutor(1) if mode != "serial" else nullcontext()) as pool:

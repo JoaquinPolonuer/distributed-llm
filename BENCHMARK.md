@@ -167,3 +167,27 @@ En el gráfico, la última fila de cada grupo muestra el trabajo del 1.5B.
 La espera es la fracción de la generación sin actividad ni comunicación
 registradas para esa consulta. No se midió el porcentaje de uso físico
 de la GPU. [Cómo repetir la medición](README.md#adelantar-la-próxima-tanda-en-la-mac-dedicada).
+
+## Anticipación adaptativa en una Mac
+
+El 13 de diciembre de 2026 comparamos Qwen2.5-1.5B como modelo principal y
+Qwen2.5-0.5B como drafter, ambos a 4 bits. Una sola GPU ejecutó tres etapas
+del modelo principal y un proceso auxiliar. Cada método respondió ocho
+prompts tres veces, con hasta 32 tokens. Las siete variantes de las dos
+rondas conservaron los IDs de referencia en las 336 ejecuciones.
+
+| Modo con K=4 | Sin pausa, ms/consulta | Con pausa, ms/consulta | Con pausa, tok/s |
+|---|---:|---:|---:|
+| `serial` | **269,2** | 672,0 | 48,6 |
+| `branches` | 725,9 | 779,5 | 40,8 |
+| `adaptive` | 300,7 | **581,8** | **55,9** |
+
+Con una pausa artificial de 30 ms por pasada de generación del verificador,
+`adaptive` redujo el tiempo medio un **25,4%** frente a `branches` y un
+**13,4%** frente a `serial`. La velocidad después del primer token aumentó
+un **37%** frente a `branches`. Sin pausa, la mejor opción local fue el 1.5B
+en un solo proceso, con 214,6 ms por consulta. La pausa permite estudiar
+el solapamiento de trabajo. La medición del 72B en cuatro Macs queda pendiente.
+
+[Resultados completos, controles y reproducción local](benchmarks/mezcla-local.md) ·
+[Comparación en las cuatro Macs](README.md#anticipación-adaptativa)
