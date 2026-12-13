@@ -113,6 +113,15 @@ h2 { margin: 0 0 10px; font-size: 15px; font-weight: 600; color: var(--text-seco
 .pill.up::before { color: var(--good); }
 .pill.joining::before { color: var(--warning); animation: pulse 1s infinite; }
 .pill.down::before { color: var(--critical); }
+.pill.suspect::before { color: var(--warning); animation: pulse 1s infinite; }
+.pill.draining::before { color: var(--warning); }
+.node.draining, .node.suspect { opacity: 0.8; }
+.failover-banner { position: fixed; top: 18px; left: 50%; transform: translateX(-50%); z-index: 10;
+  width: max-content; max-width: min(900px, 80vw); margin: 0; padding: 12px 18px; border-radius: 10px;
+  font-weight: 600; font-size: 16px; border: 1px solid var(--good);
+  background: color-mix(in srgb, var(--good) 22%, #111); box-shadow: 0 8px 30px rgb(0 0 0 / 50%); }
+.failover-banner[hidden] { display: none; }
+li.failover { font-weight: 600; }
 
 .tokens-panel { grid-area: tokens; display: flex; flex-direction: column; min-height: 0; }
 .panel-head { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; flex-wrap: wrap; }

@@ -56,6 +56,9 @@ class Dashboard:
         self.prefetched = 0
         self.completed = 0
         self.last_tps = None
+        self.plan = None
+        self.failovers = deque(maxlen=self.log_size)
+        self.fleet = {}
         self.receipts.reset()
 
     # -- reducer -----------------------------------------------------------
@@ -139,6 +142,28 @@ class Dashboard:
         self.completed += 1
         if e.get("tps") is not None:
             self.last_tps = e["tps"]
+
+    def _on_plan(self, e):
+        self.plan = dict(model=e.get("model"), generation=e.get("generation"),
+                         reason=e.get("reason"), drafter=e.get("drafter"), t=e["t"])
+
+    def _on_failover(self, e):
+        """An answer survived a Mac leaving. Shown as a banner and in the log."""
+        self.failovers.append(dict(t=e["t"], at_token=e["at_token"], lost=e["lost"],
+                                   gap_s=e.get("gap_s"), plan=e.get("plan"),
+                                   model=e.get("model")))
+        self.log.append(dict(t=e["t"], node=",".join(e["lost"]), kind="failover",
+                             label=", ".join(self._label(n) for n in e["lost"]),
+                             status="failover", gap_s=e.get("gap_s"),
+                             at_token=e["at_token"]))
+
+    def _on_fleet(self, e):
+        self.fleet[e["node"]] = dict(state=e["state"], offer=e.get("offer"),
+                                     memory_gb=e.get("memory_gb"))
+
+    def _label(self, node_id):
+        node = self.nodes.get(node_id)
+        return node.label if node else node_id
 
     def _on_power(self, e):
         self.receipts.power(e)
@@ -230,5 +255,8 @@ class Dashboard:
                 completed=self.completed, last_tps=self.last_tps),
             last_event_t=self.last_event_t,
             invalid=self.invalid,
+            plan=self.plan,
+            failovers=list(self.failovers),
+            fleet=self.fleet,
             **self.receipts.snapshot(),
         )
