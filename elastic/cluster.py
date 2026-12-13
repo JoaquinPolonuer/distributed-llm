@@ -160,8 +160,12 @@ def worker(host, path, rank, width, last, mode="single", extra=None, stop=None, 
                 raise RuntimeError(f"No arrancó la etapa {rank} en {host}: {ready!r}")
             yield Worker(p, rank, width, last)
         finally:
-            p.stdin.close()
-            p.stdout.close()
+            # A stage that already disconnected makes the buffered close fail.
+            for pipe in (p.stdin, p.stdout):
+                try:
+                    pipe.close()
+                except OSError:
+                    pass
             try:
                 p.wait(timeout=5)
             except subprocess.TimeoutExpired:

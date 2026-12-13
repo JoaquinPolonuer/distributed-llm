@@ -1,0 +1,83 @@
+"""Parse and validate telemetry lines. Unknown event types are kept out, not fatal."""
+import json
+import math
+
+SCHEMA = 1
+REQUIRED = {
+    "session": (),
+    "node": ("node", "status", "role"),
+    "request_start": ("request",),
+    "step": ("request", "draft", "accepted", "committed"),
+    "request_end": ("request", "tokens"),
+}
+STATUSES = ("joining", "up", "down")
+ROLES = ("coordinator", "target", "drafter")
+
+
+class InvalidEvent(ValueError):
+    pass
+
+
+def parse(line):
+    """Return a validated event dict, or None for blank and unknown-type lines.
+
+    Raises InvalidEvent for malformed lines so the caller can count them.
+    """
+    line = line.strip()
+    if not line:
+        return None
+    try:
+        event = json.loads(line)
+    except json.JSONDecodeError as exc:
+        raise InvalidEvent(f"JSON inválido: {exc}") from None
+    return validate(event)
+
+
+def validate(event):
+    if not isinstance(event, dict):
+        raise InvalidEvent("Se esperaba un objeto")
+    if event.get("v") != SCHEMA:
+        raise InvalidEvent(f"Versión de esquema no soportada: {event.get('v')!r}")
+    if not _number(event.get("t")):
+        raise InvalidEvent("Falta la marca de tiempo t")
+    kind = event.get("type")
+    if kind not in REQUIRED:
+        return None
+    missing = [f for f in REQUIRED[kind] if f not in event]
+    if missing:
+        raise InvalidEvent(f"{kind} sin {', '.join(missing)}")
+    if kind == "node":
+        if event["status"] not in STATUSES or event["role"] not in ROLES:
+            raise InvalidEvent("Estado o rol de nodo inválido")
+        layers = event.get("layers")
+        if layers is not None and not (
+                isinstance(layers, list) and len(layers) == 2
+                and all(_integer(x) for x in layers) and 0 <= layers[0] < layers[1]):
+            raise InvalidEvent("layers debe ser [inicio, fin) con enteros")
+    if kind == "step":
+        draft, committed, accepted = event["draft"], event["committed"], event["accepted"]
+        if not (isinstance(draft, list) and isinstance(committed, list)
+                and all(isinstance(x, str) for x in draft + committed)):
+            raise InvalidEvent("draft y committed deben ser listas de texto")
+        if not _integer(accepted) or not 0 <= accepted <= len(draft):
+            raise InvalidEvent("accepted fuera de rango")
+        if len(committed) < accepted:
+            raise InvalidEvent("committed debe incluir los tokens aceptados")
+        activity = event.get("activity", [])
+        if not isinstance(activity, list) or not all(_interval(a) for a in activity):
+            raise InvalidEvent("activity debe ser una lista de intervalos")
+    return event
+
+
+def _integer(x):
+    return isinstance(x, int) and not isinstance(x, bool)
+
+
+def _number(x):
+    return isinstance(x, (int, float)) and not isinstance(x, bool) and math.isfinite(x)
+
+
+def _interval(a):
+    return (isinstance(a, dict) and isinstance(a.get("node"), str)
+            and isinstance(a.get("kind"), str) and _number(a.get("start"))
+            and _number(a.get("end")) and a["start"] <= a["end"])

@@ -54,6 +54,39 @@ class VerifyTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             aggregate([row, dict(spec, prompt_hash="b")])
 
+    def test_step_observer_sees_every_committed_token(self):
+        prompt = [1, 2, 3]
+        truth = [*prompt, *range(10, 30)]
+
+        class Target:
+            transport_s = 0.0
+
+            def forward(self, ids, pos, block=False, *, events=None):
+                rows = range(len(ids)) if block else [len(ids) - 1]
+                return [truth[pos + i + 1] for i in rows]
+
+        class Draft:
+            transport_s = 0.0
+
+            def propose(self, ids, pos, n, eos):
+                start = pos + len(ids)
+                return [truth[p] if p % 3 else -1 for p in range(start, start + n)]
+
+        calls = []
+        result = decode(Target(), Draft(), prompt, set(), 12, 4,
+                        on_step=lambda *args: calls.append(args))
+        self.assertEqual(result["ids"], truth[3:15])
+        self.assertEqual(calls[0][0]["phase"], "prefill")
+        self.assertEqual(calls[0][1:], ([], [truth[3]], []))
+        self.assertEqual(len(calls) - 1, len(result["steps"]))
+        self.assertEqual([t for _, _, committed, _ in calls for t in committed], result["ids"])
+        for (step, candidates, committed, events), recorded in zip(calls[1:], result["steps"]):
+            self.assertIs(step, recorded)
+            self.assertEqual(committed[:step["accepted"]], candidates[:step["accepted"]])
+            self.assertEqual(len(committed), step["emitted"])
+            self.assertEqual(events, [])
+        self.assertTrue(any(s["accepted"] < s["proposed"] for s in result["steps"]))
+
     def test_first_partial_all_and_eos(self):
         target = [4, 5, 6, 7]
         self.assertEqual(verify([0, 5, 6], target, set()), ([4], 0))
@@ -124,7 +157,11 @@ class VerifyTests(unittest.TestCase):
                 "local", parts(other, 1)[0], 0, 128, True, "draft")))
             for mode in ("one", "branches"):
                 for drafter in (dedicated, mismatched):
-                    row = decode(target, drafter, prompt, set(), 14, 4, mode=mode, trace=True)
+                    seen = []
+                    row = decode(target, drafter, prompt, set(), 14, 4, mode=mode, trace=True,
+                                 on_step=lambda step, c, done, events: seen.extend(events))
+                    # The observer gets each interval once, before normalization.
+                    self.assertEqual(len(seen), len(row["events"]))
                     self.assertEqual(row["ids"], truth)
                     self.assertTrue(any(kind == "ahead" for _, kind, *_ in row["events"]))
                     self.assertTrue(all(0 <= a <= b <= row["decode_s"]
