@@ -124,8 +124,10 @@ class Telemetry:
         correction or bonus token.
         """
         accepted = step.get("accepted", 0)
+        prefill = {}
         if step.get("phase") == "prefill":
             self._ids, self._text = [], ""
+            prefill = {k: step[k] for k in ("reused_prefix_tokens", "prefill_tokens") if k in step}
         activity = [dict(node=self._lanes.get(lane, f"lane{lane}"), kind=kind,
                          start=round(a + self._offset, 6), end=round(b + self._offset, 6))
                     for lane, kind, a, b in events]
@@ -136,7 +138,7 @@ class Telemetry:
                   prefetched=bool(step.get("hit")),
                   draft_s=round(step.get("draft_s", 0), 6),
                   verify_s=round(step.get("verify_s", 0), 6),
-                  activity=activity)
+                  activity=activity, **prefill)
 
     def _piece(self, token):
         """Text this committed token adds to the answer. One string per token."""

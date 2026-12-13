@@ -106,6 +106,23 @@ class Runner:
     def models(self) -> list[str]:
         return [f.spec.name for f in self.chain]
 
+    def warmup(self) -> None:
+        """Prime only at startup. Recovery must get straight back to the answer."""
+        engine = self.prepare()
+        prime = getattr(engine, "prime_public_prefix", None)
+        if prime is None:
+            return
+        try:
+            with Watchdog(self.config.first_step_timeout_s, self.config.step_timeout_s,
+                          engine.abort, clock=self._clock) as dog:
+                prime()
+            if dog.expired:
+                raise TimeoutError("Se agotó el tiempo para preparar la plantilla")
+        except Exception:
+            # A partially written KV or a broken pipe cannot be handed over.
+            self.close()
+            raise
+
     def _choose(self, allowed: tuple[str, ...] = (),
                 refused: frozenset = frozenset()) -> tuple[EngineFactory, Plan]:
         nodes = self.membership.nodes()

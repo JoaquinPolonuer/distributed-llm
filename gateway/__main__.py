@@ -166,6 +166,7 @@ def build_chain(config: dict, args):
         fallback = SimulatedFactory(fallback_spec(), step_s=args.sim_step_s / 2, build_s=0.5)
         fallback.unplugged = primary.unplugged  # one office, one set of unplugged Macs
         return [primary, fallback], WordTokenizer(), primary
+    from elastic.prefix import public_chat_prefix
     from .mlx_engine import HubShards, LocalShards, MlxFactory, MlxTokenizer, spec_for
     chain = []
     tokenizer = None
@@ -178,10 +179,11 @@ def build_chain(config: dict, args):
         draft = Path(args.draft) if args.draft and not chain else None
         drafter_bytes = int(1.2 * GiB) if draft else 0
         spec = spec_for(Path(name).name, shards, drafter_bytes=drafter_bytes)
-        chain.append(MlxFactory(spec, shards, coordinator=coordinator, draft_folder=draft,
-                                k=args.k, mode=args.mode))
         if tokenizer is None:
             tokenizer = MlxTokenizer(shards.folder, shards.config["eos_token_id"])
+            prefix = public_chat_prefix(tokenizer.encode_chat) if args.prefix_cache else ()
+        chain.append(MlxFactory(spec, shards, coordinator=coordinator, draft_folder=draft,
+                                k=args.k, mode=args.mode, public_prefix=prefix))
     return chain, tokenizer, None
 
 
@@ -281,6 +283,8 @@ def main(argv=None) -> None:
     serve.add_argument("--draft", help="carpeta MLX del drafter (mismo tokenizador)")
     serve.add_argument("--k", type=int, default=4)
     serve.add_argument("--mode", choices=("serial", "one", "branches"), default="branches")
+    serve.add_argument("--prefix-cache", action=argparse.BooleanOptionalAction, default=True,
+                       help="Preparar y reutilizar solo la cabecera pública del chat")
     serve.add_argument("--local-nodes", type=int, default=0,
                        help="en lugar de las Macs del config, N procesos locales (pruebas)")
     serve.add_argument("--max-tokens", type=int, default=256)

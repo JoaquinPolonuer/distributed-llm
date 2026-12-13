@@ -120,13 +120,29 @@ class MlxEngine:
     drafter: _Remote | None
     k: int
     mode: str
+    public_prefix: tuple[int, ...] = ()
+    _target: object | None = field(default=None, init=False, repr=False)
     _lock: threading.Lock = field(default_factory=threading.Lock)
     _closed: bool = False
 
-    def generate(self, prefix, limit, eos, on_step):
-        from elastic.speculative import Pipeline, decode
+    def _pipeline(self):
+        from elastic.speculative import Pipeline
 
-        target = Pipeline([self.local.stage, *[r.handle for r in self.remotes]])
+        # The scheduler serializes requests. A new plan always gets a fresh
+        # Pipeline, even if all of its workers were handed over by a previous one.
+        if self._target is None:
+            self._target = Pipeline([self.local.stage, *[r.handle for r in self.remotes]])
+            self._target.set_public_prefix(self.public_prefix)
+        return self._target
+
+    def prime_public_prefix(self):
+        if self.public_prefix:
+            self._pipeline().prime_public_prefix()
+
+    def generate(self, prefix, limit, eos, on_step):
+        from elastic.speculative import decode
+
+        target = self._pipeline()
         draft = self.drafter.handle if self.drafter else None
         k = self.k if draft is not None else 0
         mode = self.mode if draft is not None else "serial"
@@ -182,6 +198,7 @@ class MlxEngine:
             if self._closed:
                 return
             self._closed = True
+            self._target = None
             owned = [*self.remotes, *([self.drafter] if self.drafter else [])]
             self.remotes, self.drafter = [], None
             local, self.local = self.local, None
@@ -193,7 +210,8 @@ class MlxEngine:
 
 class MlxFactory:
     def __init__(self, spec: ModelSpec, shards, *, coordinator: str, draft_folder: Path | None = None,
-                 k: int = 4, mode: str = "branches", probe_timeout_s: int = 3):
+                 k: int = 4, mode: str = "branches", probe_timeout_s: int = 3,
+                 public_prefix: tuple[int, ...] = ()):
         self.spec = spec
         self.shards = shards
         self.coordinator = coordinator
@@ -201,6 +219,7 @@ class MlxFactory:
         self.k = k
         self.mode = mode
         self.probe_timeout_s = probe_timeout_s
+        self.public_prefix = tuple(public_prefix)
 
     def reachable(self, node: Node) -> bool:
         if node.host == "local":
@@ -280,7 +299,7 @@ class MlxFactory:
             if pending is None or not lost_mac:
                 raise  # the coordinator itself failed, or a bug: not a lost Mac
             raise StageLost(f"No se pudo cargar {pending}: {exc}", (pending,)) from exc
-        return MlxEngine(plan, local, remotes, drafter, self.k, self.mode)
+        return MlxEngine(plan, local, remotes, drafter, self.k, self.mode, self.public_prefix)
 
     def _start(self, key, node, open_worker) -> _Remote:
         stack = ExitStack()

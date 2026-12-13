@@ -15,6 +15,37 @@ recibe una clave personal (cuando un admin lo aprueba) y su IA en
 `http://127.0.0.1:8642/v1`. Los administradores ven personas, consumo y Macs en `/admin`. Para probarlo sin Macs:
 `python -m gateway serve --simulate`. Detalles en [gateway/README.md](gateway/README.md).
 
+### Acelerar el primer token en Qwen
+
+El gateway MLX y `elastic.live` preparan la cabecera pública del chat una vez al
+arrancar. Para cada consulta, si coinciden todos los IDs de esa cabecera, las
+etapas conservan esa parte de la caché KV y procesan solamente el resto de
+la entrada. Se usa la plantilla del tokenizador con mensajes sintéticos para
+identificar los IDs públicos. Nunca se amplía el prefijo con texto recibido.
+El modelo pequeño sigue recibiendo la entrada completa.
+
+Con la plantilla predeterminada de Qwen2.5, la suma de la prueba pasa de
+73 a 49 tokens por procesar. En cuatro etapas con activaciones de 16 KiB por
+token, se evitan unos 1,88 MiB de transferencias por acierto. Si cambia la
+cabecera o se reconstruye el reparto, se procesa una entrada completa.
+El parámetro `--no-prefix-cache` desactiva la preparación y la reutilización
+en ambos comandos. Los benchmarks anteriores mantienen el procesamiento completo.
+
+El evento `step` de fase `prefill` informa `reused_prefix_tokens`, `prefill_tokens`
+y el tiempo `verify_s`. Con trazas, `activity` separa el cálculo y las esperas
+por etapa. El tiempo para preparar la cabecera al arrancar está fuera de la
+medición por consulta. El tamaño de los bloques puede afectar al redondeo en
+modelos cuantizados. Para comparar los IDs y las medianas del primer token con
+un modelo local pequeño ya descargado, ejecutá
+
+```bash
+uv run --frozen python -m elastic.bench_prefix \
+  --model .cluster/models/Qwen2.5-0.5B-Instruct-4bit --repeats 8 --tokens 48
+```
+
+Si integrás un piloto que ya tiene el modelo cargado, ver el
+[ejemplo para el proceso residente](gateway/README.md#caché-de-la-plantilla-en-un-piloto-residente).
+
 ## Uso en la coordinadora
 
 Se necesita Apple Silicon, Metal, `uv`, `ssh` y `rsync`. La primera ejecución

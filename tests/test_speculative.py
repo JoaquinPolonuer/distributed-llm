@@ -157,10 +157,17 @@ class VerifyTests(unittest.TestCase):
                 "local", parts(other, 1)[0], 0, 128, True, "draft")))
             for mode in ("one", "branches"):
                 for drafter in (dedicated, mismatched):
-                    seen = []
-                    row = decode(target, drafter, prompt, set(), 14, 4, mode=mode, trace=True,
-                                 on_step=lambda step, c, done, events: seen.extend(events))
-                    # The observer gets each interval once, before normalization.
+                    prefill, seen = [], []
+
+                    def observe(step, candidates, committed, events):
+                        bucket = prefill if step.get("phase") == "prefill" else seen
+                        bucket.extend(events)
+
+                    row = decode(target, drafter, prompt, set(), 14, 4, mode=mode,
+                                 trace=True, on_step=observe)
+                    self.assertTrue(any(lane == 1 and kind == "target"
+                                        for lane, kind, *_ in prefill))
+                    # The result contains only decode intervals, after normalization.
                     self.assertEqual(len(seen), len(row["events"]))
                     self.assertEqual(row["ids"], truth)
                     self.assertTrue(any(kind == "ahead" for _, kind, *_ in row["events"]))

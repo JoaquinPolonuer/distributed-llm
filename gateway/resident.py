@@ -17,7 +17,9 @@ values that make the planner reproduce the loaded layout (see the README).
 
     with target_pipeline("A", hosts) as (target, ranges), \\
          draft_pipeline("A", hosts, folder) as (draft, _):
+        from elastic.prefix import public_chat_prefix
         factory = ResidentFactory(spec, target, draft,
+                                  public_prefix=public_chat_prefix(tokenizer.encode_chat),
                                   stages=[("coordinator", 0, 21), ("chiara", 21, 54),
                                           ("martin", 54, 80)], drafter="m5")
         runner = Runner([factory, *fallbacks], membership, config, console=console)
@@ -65,6 +67,17 @@ class ResidentEngine:
         self._factory = factory
         self._use_drafter = use_drafter
 
+    def prime_public_prefix(self):
+        prime = getattr(self._factory.target, "prime_public_prefix", None)
+        if prime is not None:
+            try:
+                self._factory.run_on(prime)
+            except Exception:
+                # close() leaves pilot-owned workers alive. A broken exchange
+                # must not be reused for the next request.
+                self._factory.aborted = True
+                raise
+
     def generate(self, prefix, limit, eos, on_step):
         f = self._factory
         draft = f.draft if self._use_drafter else None
@@ -95,6 +108,7 @@ class ResidentEngine:
 class ResidentFactory:
     def __init__(self, spec: ModelSpec, target, draft, *, stages: list[tuple[str, int, int]],
                  drafter: str | None = None, k: int = 4, mode: str = "branches",
+                 public_prefix: tuple[int, ...] = (),
                  decode: Callable | None = None, run_on: Callable = _call,
                  probe: Callable[[Node], bool] = ssh_probe):
         """`target.stages[1:]` and `draft` expose `.process` (a Popen).
@@ -112,6 +126,8 @@ class ResidentFactory:
             from elastic.speculative import decode
         self.spec = spec
         self.target = target
+        if public_prefix:
+            target.set_public_prefix(public_prefix)
         self.draft = draft
         self.stages = [tuple(s) for s in stages]
         self.drafter = drafter
@@ -120,7 +136,7 @@ class ResidentFactory:
         self.decode = decode
         self.run_on = run_on
         self.probe = probe
-        self.aborted = False  # the watchdog killed the workers: nothing is loaded any more
+        self.aborted = False  # watchdog abort or a failed exchange during warmup
 
     # -- processes ---------------------------------------------------------
 
@@ -155,7 +171,7 @@ class ResidentFactory:
     def build(self, plan: Plan, previous=None) -> ResidentEngine:
         layout = [(s.node, s.start, s.stop) for s in plan.stages]
         if self.aborted:
-            raise PlanRefused("el watchdog cortó el pipeline cargado")
+            raise PlanRefused("el pipeline cargado se interrumpió")
         if layout != self.stages:
             # Only this layout is in memory, and loading another one is not this
             # factory's job: the runner tries the next model of the chain.

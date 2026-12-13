@@ -7,6 +7,7 @@ from time import perf_counter
 import mlx.core as mx
 
 from .ahead import prepare_branches, request_branches, span
+from .prefill import run_prefill
 from .wire import CHUNK
 
 
@@ -16,10 +17,54 @@ class Pipeline:
     def __init__(self, stages):
         self.stages = stages
         self.transport_s = 0.0
+        self.set_public_prefix(())
         if stages[0].args.model_type not in ("qwen2", "qwen3"):
             raise ValueError("La verificación por bloques requiere Qwen denso")
 
+    def set_public_prefix(self, ids):
+        """Only configure with a public, tokenizer-derived header. Empty disables reuse."""
+        self._public_prefix = tuple(ids)
+        self.invalidate_prefix()
+
+    def invalidate_prefix(self):
+        """Call after external changes to a stage's weights or KV state."""
+        self._primed_stages = None
+        self.reused_prefix_tokens = 0
+
+    def prime_public_prefix(self):
+        """Optionally fill the header once during startup, before accepting requests."""
+        self.invalidate_prefix()
+        if self._public_prefix:
+            self._forward(list(self._public_prefix), 0, False, None)
+            self._primed_stages = tuple(self.stages)
+
     def forward(self, ids, pos, block=False, *, events=None):
+        n = len(self._public_prefix)
+        if not n:
+            return self._forward(ids, pos, block, events)
+        # Only row zero of a fresh prompt may skip work. Never skip any
+        # verification rows, even if the tokens happen to match the header.
+        matches = (pos == 0 and not block and len(ids) > n
+                   and tuple(ids[:n]) == self._public_prefix)
+        if pos < n:
+            hit = (matches and self._primed_stages is not None
+                   and len(self.stages) == len(self._primed_stages)
+                   and all(old is new for old, new in zip(self._primed_stages, self.stages)))
+            self.invalidate_prefix()
+            if hit:
+                # All stages rewind to n. No previous private suffix is read.
+                ids, pos = ids[n:], n
+                self.reused_prefix_tokens = n
+        try:
+            result = self._forward(ids, pos, block, events)
+        except BaseException:
+            self.invalidate_prefix()
+            raise
+        if matches:
+            self._primed_stages = tuple(self.stages)
+        return result
+
+    def _forward(self, ids, pos, block, events):
         first = self.stages[0]
         if not ids or (block and len(ids) > CHUNK):
             raise ValueError("Longitud de bloque inválida")
@@ -120,7 +165,9 @@ def decode(target, draft, prompt, eos, limit, k, *, mode="serial", trace=False, 
     `on_step(step, candidates, committed, events)` is called after the first
     token and after every verification, on the calling thread. `events` holds
     only the new activity intervals (perf_counter seconds), or [] without
-    `trace`. It observes the run and must not change any argument.
+    `trace`. Prefill intervals are sent only to the observer. The result
+    timeline still starts at decode and contains no prefill intervals.
+    The observer must not change any argument.
     """
     if not prompt or limit < 1 or not 0 <= k < CHUNK or (k and draft is None):
         raise ValueError("Parámetros de generación inválidos")
@@ -140,11 +187,7 @@ def decode(target, draft, prompt, eos, limit, k, *, mode="serial", trace=False, 
 
 
 def _decode(target, draft, prompt, eos, limit, k, mode, trace, pool, on_step=None):
-    start = perf_counter()
-    first = target.forward(prompt, 0)[0]
-    target_ready = perf_counter()
-    if on_step:
-        on_step(dict(phase="prefill", verify_s=target_ready-start), [], [first], [])
+    first, start, target_ready = run_prefill(target, prompt, trace=trace, on_step=on_step)
     if k and first not in eos and limit > 1:
         draft.propose(prompt, 0, 0, eos)
     ready = perf_counter()

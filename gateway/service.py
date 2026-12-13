@@ -89,7 +89,7 @@ class Gateway:
         if warm:
             # Load the model before the first request, so the first user waits for nothing.
             try:
-                self.runner.prepare()
+                self.runner.warmup()
             except Exception as exc:  # noqa: BLE001  serve anyway; requests will retry
                 log.warning("No se pudo cargar el modelo al iniciar: %s", exc)
         self.scheduler.start()

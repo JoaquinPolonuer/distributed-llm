@@ -81,6 +81,30 @@ def resident_office(fail_at=None, error=EOFError):
 
 
 class ResidentTests(unittest.TestCase):
+    def test_prime_once_on_the_pilot_thread_and_recover_from_failure(self):
+        runner, factory, _, _, _ = resident_office()
+        calls = []
+
+        def run_on(fn):
+            calls.append("run_on")
+            return fn()
+
+        factory.run_on = run_on
+        factory.target.prime_public_prefix = lambda: calls.append("prime")
+        runner.warmup()
+        runner.prepare()
+        self.assertEqual(calls, ["run_on", "prime"])
+
+        def failed_prime():
+            raise EOFError("interrupted warmup")
+
+        factory.target.prime_public_prefix = failed_prime
+        with self.assertRaises(EOFError):
+            runner.warmup()
+        self.assertIsNone(runner.engine)
+        self.assertTrue(factory.aborted)
+        self.assertEqual(runner.prepare().plan.model, "qwen32-sim")
+
     def test_serves_the_loaded_pipeline_with_its_drafter(self):
         runner, factory, decode, _, plan = resident_office()
         s = session()

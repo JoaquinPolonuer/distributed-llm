@@ -73,16 +73,18 @@ class TestAdaptive(unittest.TestCase):
             # Old RPCs still work after the asynchronous pipe is drained.
             self.assertEqual(decode(target, draft, prompt, set(), 24, 4, mode="branches")["ids"], truth)
             for k in (1, 4, 8):
-                emitted, intervals = [], []
+                emitted, prefill, intervals = [], [], []
 
                 def observe_step(step, candidates, committed, events):
                     emitted.extend(committed)
-                    intervals.extend(events)
+                    bucket = prefill if step.get("phase") == "prefill" else intervals
+                    bucket.extend(events)
 
                 row = decode(target, draft, prompt, set(), 24, k, mode="adaptive",
                              trace=True, on_step=observe_step)
                 self.assertEqual(row["ids"], truth)
                 self.assertEqual(emitted, truth)
+                self.assertTrue(any(kind == "target" for _, kind, *_ in prefill))
                 self.assertEqual(len(intervals), len(row["events"]))
                 self.assertTrue(any(kind == "ahead" for _, kind, *_ in intervals))
                 self.assertTrue(all(0 <= a <= b <= row["decode_s"]

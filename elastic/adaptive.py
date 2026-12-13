@@ -7,6 +7,7 @@ from queue import Empty, SimpleQueue
 from time import perf_counter
 
 from .ahead import iter_branches, span
+from .prefill import run_prefill
 from .speculative import verify
 
 
@@ -106,11 +107,8 @@ def adaptive_decode(target, draft, prompt, eos, limit, policy, *, trace=False, o
     """
     if not prompt or limit < 1:
         raise ValueError("Prompt vacío o límite inválido")
-    start = perf_counter()
-    first = target.forward(prompt, 0)[0]
-    first_s = perf_counter()-start
-    if on_step:
-        on_step(dict(phase="prefill", verify_s=first_s), [], [first], [])
+    first, start, target_ready = run_prefill(target, prompt, trace=trace, on_step=on_step)
+    first_s = target_ready-start
     seq = [*prompt, first]
     cursor = len(prompt)
     if first not in eos and limit > 1:

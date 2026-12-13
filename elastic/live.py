@@ -14,6 +14,7 @@ from functools import partial
 from pathlib import Path
 
 from .cluster import validate
+from .prefix import public_chat_prefix
 from .telemetry import Telemetry
 
 # Activity lanes of `elastic.ahead.span`: 0-2 are the 72B stages in order, 3 the drafter.
@@ -48,12 +49,16 @@ def split_team(line, default=None):
     return (match[1], match[2].strip()) if match else (default, line.strip())
 
 
+def encode_chat(tokenizer, messages):
+    return tokenizer.apply_chat_template(messages, tokenize=True, return_dict=False,
+                                         add_generation_prompt=True)
+
+
 def answer(prompt, draft, *, tokenizer, target, telemetry, k, mode, limit, model, team=None):
     from .speculative import decode
 
     team, prompt = split_team(prompt, team)
-    ids = tokenizer.apply_chat_template([{"role": "user", "content": prompt}], tokenize=True,
-                                        return_dict=False, add_generation_prompt=True)
+    ids = encode_chat(tokenizer, [{"role": "user", "content": prompt}])
     telemetry.request_start(prompt=prompt, k=k if draft else 0,
                             mode=mode if draft else "serial", model=model,
                             prompt_tokens=len(ids), team=team)
@@ -126,6 +131,9 @@ def run(args, hosts):
             telemetry.node(node, "joining", role=role, label=name, layers=layers)
         try:
             target, layers = stack.enter_context(target_pipeline("A", hosts))
+            if args.prefix_cache:
+                target.set_public_prefix(public_chat_prefix(partial(encode_chat, tokenizer)))
+                target.prime_public_prefix()
             # zip stops at the three 72B stages. The drafter is the last entry.
             for (node, role, name, _), span in zip(listed, layers):
                 telemetry.node(node, "up", role=role, label=name, layers=span)
@@ -147,6 +155,8 @@ def main():
     p.add_argument("--k", type=int, choices=range(1, 9), default=4)
     p.add_argument("--mode", choices=("serial", "one", "branches", "adaptive"), default="branches")
     p.add_argument("--max-tokens", type=int, default=128)
+    p.add_argument("--prefix-cache", action=argparse.BooleanOptionalAction, default=True,
+                   help="Preparar y reutilizar solo la cabecera pública del chat")
     p.add_argument("--telemetry", type=Path, default=Path(".cluster/live.jsonl"))
     p.add_argument("--team", help="Equipo al que se cargan las respuestas. "
                                   "Un pedido que empieza con @equipo lo cambia para ese pedido")

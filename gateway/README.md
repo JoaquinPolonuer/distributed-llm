@@ -125,6 +125,32 @@ Qué cambia frente al piloto:
 - `gateway.py` en la raíz del repo y el paquete `gateway/` chocan en `python -m gateway` e
   `import gateway`: si los dos quedan en `main`, hay que renombrar el script.
 
+### Caché de la plantilla en un piloto residente
+
+En `python -m gateway serve` se habilita automáticamente. Si el piloto crea
+su propio `ResidentFactory`, pasale `public_prefix=public_chat_prefix(tokenizer.encode_chat)`
+con el mismo codificador que emplea el servicio. `Gateway.start()` prepara la
+cabecera en el hilo de MLX antes de admitir pedidos. El tiempo límite es el
+del primer paso. Un fallo descarta el motor para evitar leer datos parciales.
+
+Si el piloto llama a `decode` directamente, en el hilo que ejecuta MLX y una
+sola vez por cada `Pipeline` del modelo principal, usá
+
+```python
+from elastic.prefix import public_chat_prefix
+
+target.set_public_prefix(public_chat_prefix(tokenizer.encode_chat))
+target.prime_public_prefix()
+```
+
+El ejemplo usa el adaptador `MlxTokenizer`. Si usás el tokenizador MLX-LM
+directamente, pasá una función que reciba la lista de mensajes y devuelva
+los IDs con la misma configuración de `apply_chat_template` que el servicio.
+Conservá el prompt completo al llamar a `decode`. Las etapas deben usar
+`blocks` y atender un pedido por vez. Al reemplazar los pesos o modificar
+la caché por fuera del pipeline, ejecutá `target.invalidate_prefix()`.
+Para desactivar la reutilización en el piloto, usá `target.set_public_prefix(())`.
+
 ## Panel de administración
 
 Con el gateway corriendo, abrí `http://<coordinadora>.local:8000/admin` y pegá la clave de
