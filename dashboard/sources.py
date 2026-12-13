@@ -129,6 +129,12 @@ SIM_NODES = (
 )
 
 
+SIM_TEAMS = ("Ventas", "Legal", "Producto")
+# Chip watts while computing, like the measured M-series range. Labelled
+# "simulado" on the receipt.
+SIM_WATTS = {"coordinator": 22.0, "stage1": 31.0, "stage2": 30.0, "drafter": 18.0}
+
+
 def simulate(stop, *, seed=0, k=4, acceptance=0.88, verify_s=0.4, draft_s=0.15,
              clock=time.time, sleep=time.sleep):
     """Synthetic events shaped like a real run, for rehearsing the screen.
@@ -136,7 +142,8 @@ def simulate(stop, *, seed=0, k=4, acceptance=0.88, verify_s=0.4, draft_s=0.15,
     The screen labels this source SIMULADO. Defaults follow the measured
     1.5B drafter: each proposal survives with probability `acceptance`, which
     lands near the measured 70 % of proposed tokens accepted. Every third answer the drafter drops
-    out and rejoins, to rehearse the membership view.
+    out and rejoins, to rehearse the membership view. Power samples and
+    LAN-only egress checks feed the receipts, with source `simulado`.
     """
     rng = random.Random(seed)
     request = 0
@@ -160,7 +167,8 @@ def simulate(stop, *, seed=0, k=4, acceptance=0.88, verify_s=0.4, draft_s=0.15,
         request += 1
         yield emit("request_start", request=request, prompt="¿Cuánta memoria suman las cuatro Macs?",
                    k=k if drafter_up else 0, mode="branches" if drafter_up else "serial",
-                   model="qwen72 (simulado)", prompt_tokens=42)
+                   model="qwen72 (simulado)", prompt_tokens=42,
+                   team=SIM_TEAMS[(request - 1) % len(SIM_TEAMS)])
         pause(1.2)
         yield emit("step", request=request, phase="prefill", draft=[], accepted=0,
                    committed=[ANSWER[0]], activity=[])
@@ -200,6 +208,14 @@ def simulate(stop, *, seed=0, k=4, acceptance=0.88, verify_s=0.4, draft_s=0.15,
                                      end=t0 + d + v * 0.7))
             pause(d + v)
             produced += len(committed)
+            for node, _, _, _ in SIM_NODES:
+                if node != "drafter" or drafter_up:
+                    watts = round(SIM_WATTS[node] * rng.uniform(0.85, 1.1), 2)
+                    yield emit("power", node=node, watts=watts, source="simulado")
+            if produced % 8 < len(committed):  # about every 8 tokens, like a 5 s check
+                for node, _, _, _ in SIM_NODES:
+                    yield emit("egress", node=node, external=[], source="simulado",
+                               connections=2 if node == "coordinator" else 1)
             yield emit("step", request=request, phase="decode", draft=draft, accepted=accepted,
                        committed=committed, prefetched=bool(n and rng.random() < 0.6),
                        draft_s=d, verify_s=v, activity=activity)

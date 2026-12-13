@@ -6,6 +6,7 @@ verified by the 72B exactly as in the benchmarks. Run the dashboard in
 another terminal with `python -m dashboard --events <same file>`.
 """
 import argparse
+import re
 import subprocess
 import sys
 from contextlib import ExitStack
@@ -24,6 +25,12 @@ def label(host):
     return host.rsplit("@", 1)[-1].removesuffix(".local")
 
 
+def node_hosts(hosts):
+    """Node id -> SSH host of the remote Macs in `.cluster/hosts`, same ids as `nodes`."""
+    drafter, *stages = hosts
+    return {**{f"stage{i}": h for i, h in enumerate(stages, 1)}, "drafter": drafter}
+
+
 def nodes(hosts, layers):
     """(node id, role, label, layers) in the order the dashboard should list them."""
     drafter, *stages = hosts
@@ -32,14 +39,24 @@ def nodes(hosts, layers):
             ("drafter", "drafter", label(drafter), None)]
 
 
-def answer(prompt, draft, *, tokenizer, target, telemetry, k, mode, limit, model):
+TEAM = re.compile(r"@([\w.-]{1,32})\s+(.+)", re.S)
+
+
+def split_team(line, default=None):
+    """`@ventas ¿cuánto vendimos?` -> ("ventas", "¿cuánto vendimos?"). The team pays."""
+    match = TEAM.fullmatch(line.strip())
+    return (match[1], match[2].strip()) if match else (default, line.strip())
+
+
+def answer(prompt, draft, *, tokenizer, target, telemetry, k, mode, limit, model, team=None):
     from .speculative import decode
 
+    team, prompt = split_team(prompt, team)
     ids = tokenizer.apply_chat_template([{"role": "user", "content": prompt}], tokenize=True,
                                         return_dict=False, add_generation_prompt=True)
     telemetry.request_start(prompt=prompt, k=k if draft else 0,
                             mode=mode if draft else "serial", model=model,
-                            prompt_tokens=len(ids))
+                            prompt_tokens=len(ids), team=team)
     result = decode(target, draft, ids, tokenizer.eos_token_ids, limit, k if draft else 0,
                     mode=mode if draft else "serial", trace=True, on_step=telemetry.on_step)
     telemetry.request_end(result)
@@ -59,7 +76,8 @@ def prompts(args):
     if args.prompt:
         yield args.prompt
         return
-    print("Escribí un pedido por línea. Ctrl-D para terminar.", file=sys.stderr)
+    print("Escribí un pedido por línea (@equipo al principio para cargarlo a otro equipo). "
+          "Ctrl-D para terminar.", file=sys.stderr)
     for line in sys.stdin:
         if line.strip():
             yield line.strip()
@@ -114,7 +132,8 @@ def run(args, hosts):
             draft, _ = stack.enter_context(draft_pipeline("A", hosts, draft_folder("1.5", folder)))
             telemetry.node("drafter", "up", role="drafter", label=listed[-1][2])
             ask = partial(answer, tokenizer=tokenizer, target=target, telemetry=telemetry,
-                          k=args.k, mode=args.mode, limit=args.max_tokens, model="qwen72")
+                          k=args.k, mode=args.mode, limit=args.max_tokens, model="qwen72",
+                          team=args.team)
             for text in session(prompts(args), ask, target, draft, telemetry, listed):
                 print(text, flush=True)
         finally:
@@ -129,6 +148,8 @@ def main():
     p.add_argument("--mode", choices=("serial", "one", "branches", "adaptive"), default="branches")
     p.add_argument("--max-tokens", type=int, default=128)
     p.add_argument("--telemetry", type=Path, default=Path(".cluster/live.jsonl"))
+    p.add_argument("--team", help="Equipo al que se cargan las respuestas. "
+                                  "Un pedido que empieza con @equipo lo cambia para ese pedido")
     args = p.parse_args()
     if args.max_tokens < 2:
         p.error("Se necesitan al menos dos tokens")

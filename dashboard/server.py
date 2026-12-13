@@ -3,7 +3,8 @@
 One background thread pumps lines from a source into the `Dashboard` under a
 lock. Browsers get the page, a JSON snapshot at /api/state and a
 Server-Sent Events stream at /api/stream that pushes snapshots several times
-per second, so a reloaded or late tab is immediately complete.
+per second, so a reloaded or late tab is immediately complete. /api/receipts
+returns every kept answer receipt.
 """
 import json
 import mimetypes
@@ -68,6 +69,11 @@ class Hub:
             snap.update(source=self.source_name, ended=self.ended, version=self.version)
         return snap
 
+    def receipts(self):
+        """Every kept receipt, oldest first, to save or print after the demo."""
+        with self.lock:
+            return list(self.dashboard.receipts.receipts)
+
     def start(self, lines):
         thread = threading.Thread(target=self.feed, args=(lines,), name="dashboard-feed",
                                   daemon=True)
@@ -88,6 +94,8 @@ def make_handler(hub, *, interval_s=0.2):
                 return self._file(STATIC / ASSETS[path])
             if path == "/api/state":
                 return self._json(hub.snapshot())
+            if path == "/api/receipts":
+                return self._json(hub.receipts())
             if path == "/api/stream":
                 return self._stream()
             self.send_error(HTTPStatus.NOT_FOUND)

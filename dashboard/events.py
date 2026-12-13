@@ -9,6 +9,10 @@ REQUIRED = {
     "request_start": ("request",),
     "step": ("request", "draft", "accepted", "committed"),
     "request_end": ("request", "tokens"),
+    # Written by elastic.meter, a separate process. Optional: receipts fall
+    # back to labelled estimates and assumptions without them.
+    "power": ("node", "watts"),
+    "egress": ("node", "external"),
 }
 STATUSES = ("joining", "up", "down")
 ROLES = ("coordinator", "target", "drafter")
@@ -66,6 +70,16 @@ def validate(event):
         activity = event.get("activity", [])
         if not isinstance(activity, list) or not all(_interval(a) for a in activity):
             raise InvalidEvent("activity debe ser una lista de intervalos")
+    if kind == "power" and not (_number(event["watts"]) and event["watts"] >= 0):
+        raise InvalidEvent("watts debe ser un número no negativo")
+    if kind == "egress":
+        external, connections = event["external"], event.get("connections", 0)
+        if not (isinstance(external, list) and all(isinstance(x, str) for x in external)):
+            raise InvalidEvent("external debe ser una lista de direcciones")
+        if not _integer(connections) or connections < 0:
+            raise InvalidEvent("connections debe ser un entero no negativo")
+    if kind == "request_start" and not isinstance(event.get("team", ""), (str, type(None))):
+        raise InvalidEvent("team debe ser texto")
     return event
 
 

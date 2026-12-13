@@ -9,6 +9,7 @@ import sys
 import webbrowser
 from pathlib import Path
 
+from .receipt import ReceiptBook, Tariff
 from .server import Hub, serve
 from .sources import follow, replay, simulate
 from .state import Dashboard
@@ -28,17 +29,22 @@ def main(argv=None):
     p.add_argument("--loop", action="store_true", help="Repetir --replay sin fin")
     p.add_argument("--baseline", type=float, default=BASELINE_TPS,
                    help="tok/s del 72B solo, para el factor de aceleración (0 lo oculta)")
+    p.add_argument("--kwh-price", type=float, default=Tariff.usd_per_kwh,
+                   help="USD por kWh para el costo de luz de cada recibo")
+    p.add_argument("--team", default=Tariff.default_team,
+                   help="Equipo para las respuestas que no traen uno")
     p.add_argument("--host", default="127.0.0.1",
                    help="0.0.0.0 para abrirlo desde otra computadora de la red")
     p.add_argument("--port", type=int, default=8765)
     p.add_argument("--open", action="store_true", help="Abrir el navegador")
     args = p.parse_args(argv)
-    if args.speed <= 0 or args.baseline < 0:
-        p.error("--speed debe ser positiva y --baseline no negativa")
+    if args.speed <= 0 or args.baseline < 0 or args.kwh_price < 0:
+        p.error("--speed debe ser positiva y --baseline y --kwh-price no negativos")
     if args.replay and not args.replay.is_file():
         p.error(f"No existe {args.replay}")
 
-    hub = Hub(Dashboard(baseline_tps=args.baseline or None),
+    tariff = Tariff(usd_per_kwh=args.kwh_price, default_team=args.team)
+    hub = Hub(Dashboard(baseline_tps=args.baseline or None, receipts=ReceiptBook(tariff)),
               "replay" if args.replay else "demo" if args.demo else "live")
     if args.replay:
         lines = replay(args.replay, hub.stop, speed=args.speed, loop=args.loop)

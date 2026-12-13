@@ -7,6 +7,8 @@ deterministic under test and the server owns all threading.
 from collections import deque
 from dataclasses import asdict, dataclass
 
+from .receipt import ReceiptBook
+
 # Committed tokens are bucketed per second. The hero number and the chart
 # average over this many seconds so one large accepted batch doesn't spike.
 RATE_WINDOW_S = 3
@@ -24,8 +26,11 @@ class Node:
 
 class Dashboard:
     def __init__(self, *, baseline_tps=None, history_s=90, activity_s=12,
-                 max_tokens=400, log_size=12):
+                 max_tokens=400, log_size=12, receipts=None):
         self.baseline_tps = baseline_tps
+        # Receipts are their own reducer fed from here, so pricing and
+        # energy rules stay out of the stage view.
+        self.receipts = receipts if receipts is not None else ReceiptBook()
         self.history_s = history_s
         self.activity_s = activity_s
         self.max_tokens = max_tokens
@@ -51,6 +56,7 @@ class Dashboard:
         self.prefetched = 0
         self.completed = 0
         self.last_tps = None
+        self.receipts.reset()
 
     # -- reducer -----------------------------------------------------------
 
@@ -82,8 +88,9 @@ class Dashboard:
 
     def _on_request_start(self, e):
         self.request = dict(id=e["request"], prompt=e.get("prompt"), k=e.get("k", 0),
-                            mode=e.get("mode"), model=e.get("model"), started=e["t"],
-                            done=False, tps=None, tokens=0)
+                            mode=e.get("mode"), model=e.get("model"), team=e.get("team"),
+                            started=e["t"], done=False, tps=None, tokens=0)
+        self.receipts.start(e, self.nodes)
         self.steps.clear()
         self.shown_tokens = 0
         self.decode_from = None
@@ -118,18 +125,26 @@ class Dashboard:
         while self.shown_tokens > self.max_tokens and len(self.steps) > 1:
             self.shown_tokens -= len(self.steps.popleft()["tokens"])
         self.request["tokens"] += len(committed)
+        self.receipts.step(e)
         for a in e.get("activity", ()):
             if a["end"] >= a["start"]:
                 self.activity.append(dict(node=a["node"], kind=a["kind"],
                                           start=a["start"], end=a["end"]))
 
     def _on_request_end(self, e):
+        self.receipts.finish(e, self.nodes)
         if self.request is not None and self.request["id"] == e["request"]:
             self.request["done"] = True
             self.request["tps"] = e.get("tps")
         self.completed += 1
         if e.get("tps") is not None:
             self.last_tps = e["tps"]
+
+    def _on_power(self, e):
+        self.receipts.power(e)
+
+    def _on_egress(self, e):
+        self.receipts.egress(e)
 
     # -- derived views -----------------------------------------------------
 
@@ -215,4 +230,5 @@ class Dashboard:
                 completed=self.completed, last_tps=self.last_tps),
             last_event_t=self.last_event_t,
             invalid=self.invalid,
+            **self.receipts.snapshot(),
         )
