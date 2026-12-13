@@ -110,8 +110,14 @@ def verify(candidates, predictions, eos):
     return predictions, len(candidates)
 
 
-def decode(target, draft, prompt, eos, limit, k, *, mode="serial", trace=False):
-    """k=0 is the same pipeline with greedy single-token decoding."""
+def decode(target, draft, prompt, eos, limit, k, *, mode="serial", trace=False, on_step=None):
+    """k=0 is the same pipeline with greedy single-token decoding.
+
+    `on_step(step, candidates, committed, events)` is called after the first
+    token and after every verification, on the calling thread. `events` holds
+    only the new activity intervals (perf_counter seconds), or [] without
+    `trace`. It observes the run and must not change any argument.
+    """
     if not prompt or limit < 1 or not 0 <= k < CHUNK or (k and draft is None):
         raise ValueError("Parámetros de generación inválidos")
     if mode not in ("serial", "one", "branches"):
@@ -121,13 +127,15 @@ def decode(target, draft, prompt, eos, limit, k, *, mode="serial", trace=False):
     # Only the blocking SSH exchange runs in the background. The 72B stays
     # on its original thread, and each remote model has a single owner.
     with (ThreadPoolExecutor(1) if mode != "serial" else nullcontext()) as pool:
-        return _decode(target, draft, prompt, eos, limit, k, mode, trace, pool)
+        return _decode(target, draft, prompt, eos, limit, k, mode, trace, pool, on_step)
 
 
-def _decode(target, draft, prompt, eos, limit, k, mode, trace, pool):
+def _decode(target, draft, prompt, eos, limit, k, mode, trace, pool, on_step=None):
     start = perf_counter()
     first = target.forward(prompt, 0)[0]
     target_ready = perf_counter()
+    if on_step:
+        on_step(dict(phase="prefill", verify_s=target_ready-start), [], [first], [])
     if k and first not in eos and limit > 1:
         draft.propose(prompt, 0, 0, eos)
     ready = perf_counter()
@@ -136,6 +144,7 @@ def _decode(target, draft, prompt, eos, limit, k, mode, trace, pool):
     steps = []
     cached = None
     events = [] if trace else None
+    reported = 0
     while len(seq) - len(prompt) < limit and seq[-1] not in eos:
         # Both caches retain only the committed prefix. The last committed
         # token anchors row zero of the target's next forward pass.
@@ -185,6 +194,10 @@ def _decode(target, draft, prompt, eos, limit, k, mode, trace, pool):
                           target_transport_s=target.transport_s-target_transport,
                           emitted=len(committed), draft_s=proposed-before if n else 0,
                           verify_s=verified-proposed))
+        if on_step:
+            fresh = events[reported:] if events is not None else []
+            reported += len(fresh)
+            on_step(steps[-1], candidates, committed, fresh)
     end = perf_counter()
     timeline = {} if events is None else dict(events=[
         [lane, kind, a-ready, b-ready] for lane, kind, a, b in sorted(events, key=lambda e: e[2])])

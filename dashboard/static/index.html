@@ -1,0 +1,85 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Elastic Inference · en vivo</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<main class="viz-root">
+  <header class="top">
+    <div>
+      <h1>Elastic Inference</h1>
+      <p class="sub" id="model">Qwen2.5-72B repartido entre Macs por Wi-Fi</p>
+    </div>
+    <div class="top-right">
+      <span class="config" id="config"></span>
+      <span class="badge" id="source" role="status">Conectando…</span>
+    </div>
+  </header>
+
+  <section class="kpis" aria-label="Indicadores">
+    <article class="tile hero">
+      <h2>Velocidad ahora</h2>
+      <p class="value"><span id="rate">—</span><small> tok/s</small></p>
+      <p class="note" id="speedup">&nbsp;</p>
+    </article>
+    <article class="tile">
+      <h2>Aceptación del drafter</h2>
+      <p class="value" id="acceptance">—</p>
+      <p class="note" id="acceptance-note">&nbsp;</p>
+    </article>
+    <article class="tile">
+      <h2>Tokens por verificación</h2>
+      <p class="value" id="per-verify">—</p>
+      <p class="note">el 72B sin drafter emite 1</p>
+    </article>
+    <article class="tile">
+      <h2>Macs activas</h2>
+      <p class="value" id="online">—</p>
+      <p class="note" id="online-note">&nbsp;</p>
+    </article>
+    <article class="tile">
+      <h2>Última respuesta</h2>
+      <p class="value"><span id="last">—</span><small> tok/s</small></p>
+      <p class="note" id="last-note">&nbsp;</p>
+    </article>
+  </section>
+
+  <section class="panel chart-panel">
+    <h2>Tokens por segundo · últimos 90 s</h2>
+    <div class="chart" id="chart"></div>
+  </section>
+
+  <section class="panel cluster-panel">
+    <h2>Quién hace qué</h2>
+    <div id="layers" class="layers" aria-label="Capas del 72B por Mac"></div>
+    <ul id="nodes" class="nodes"></ul>
+  </section>
+
+  <section class="panel tokens-panel">
+    <div class="panel-head">
+      <h2>Respuesta en curso</h2>
+      <ul class="legend" aria-label="Referencias">
+        <li><span class="tok accepted">aceptado</span></li>
+        <li><span class="tok rejected">rechazado</span></li>
+        <li><span class="tok correction">corrección del 72B</span></li>
+        <li><span class="tok bonus">token extra del 72B</span></li>
+        <li><span class="bolt" aria-hidden="true">⚡</span> rama adelantada</li>
+      </ul>
+    </div>
+    <p class="prompt" id="prompt"></p>
+    <div class="tokens" id="tokens" aria-live="off"></div>
+  </section>
+
+  <section class="panel activity-panel">
+    <h2>Actividad por Mac · últimos <span id="activity-s">12</span> s</h2>
+    <div id="activity" class="activity"></div>
+    <ol id="log" class="log" aria-label="Entradas y salidas"></ol>
+  </section>
+</main>
+<script src="/app.js"></script>
+</body>
+</html>
