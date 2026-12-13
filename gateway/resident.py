@@ -25,7 +25,9 @@ values that make the planner reproduce the loaded layout (see the README).
 The stage processes belong to the pilot's `with` blocks: `close()` leaves
 them running. `abort()` (the runner's watchdog) kills them, like
 `MlxEngine.abort`, because a stage that stopped answering cannot be trusted
-with the next request.
+with the next request. After that the loaded layout is gone: the factory
+refuses every plan, and the runner probes each Mac over SSH to blame only the
+ones that really stopped answering (killing the workers proves nothing).
 """
 from __future__ import annotations
 
@@ -39,6 +41,20 @@ from .placement import ModelSpec, Plan
 
 def _call(fn):
     return fn()
+
+
+def ssh_probe(node: Node) -> bool:
+    """The Mac answers SSH: the same liveness test as MlxFactory.reachable."""
+    if node.host == "local":
+        return True
+    from elastic.cluster import ssh_options, validate
+    try:
+        validate(node.host)
+        result = subprocess.run([*ssh_options(), "--", node.host, "true"],
+                                capture_output=True, timeout=10)
+    except (ValueError, OSError, subprocess.TimeoutExpired):
+        return False
+    return result.returncode == 0
 
 
 class ResidentEngine:
@@ -79,7 +95,8 @@ class ResidentEngine:
 class ResidentFactory:
     def __init__(self, spec: ModelSpec, target, draft, *, stages: list[tuple[str, int, int]],
                  drafter: str | None = None, k: int = 4, mode: str = "branches",
-                 decode: Callable | None = None, run_on: Callable = _call):
+                 decode: Callable | None = None, run_on: Callable = _call,
+                 probe: Callable[[Node], bool] = ssh_probe):
         """`target.stages[1:]` and `draft` expose `.process` (a Popen).
 
         `stages` names the Mac of each target stage and its layer range
@@ -102,6 +119,8 @@ class ResidentFactory:
         self.mode = mode
         self.decode = decode
         self.run_on = run_on
+        self.probe = probe
+        self.aborted = False  # the watchdog killed the workers: nothing is loaded any more
 
     # -- processes ---------------------------------------------------------
 
@@ -124,6 +143,7 @@ class ResidentFactory:
         return tuple(lost)
 
     def kill(self, with_drafter: bool = True) -> None:
+        self.aborted = True
         for _, process in self._workers(with_drafter):
             try:
                 process.kill()
@@ -134,6 +154,8 @@ class ResidentFactory:
 
     def build(self, plan: Plan, previous=None) -> ResidentEngine:
         layout = [(s.node, s.start, s.stop) for s in plan.stages]
+        if self.aborted:
+            raise PlanRefused("el watchdog cortó el pipeline cargado")
         if layout != self.stages:
             # Only this layout is in memory, and loading another one is not this
             # factory's job: the runner tries the next model of the chain.
@@ -146,17 +168,5 @@ class ResidentFactory:
         return ResidentEngine(plan, self, use_drafter)
 
     def reachable(self, node: Node) -> bool:
-        """A Mac answers while its resident worker runs; others are probed over SSH."""
-        for worker_node, process in self._workers(True):
-            if worker_node == node.id:
-                return process.poll() is None
-        if node.host == "local":
-            return True
-        from elastic.cluster import ssh_options, validate
-        try:
-            validate(node.host)
-            result = subprocess.run([*ssh_options(), "--", node.host, "true"],
-                                    capture_output=True, timeout=10)
-        except (ValueError, OSError, subprocess.TimeoutExpired):
-            return False
-        return result.returncode == 0
+        """Probe the Mac itself: after a watchdog abort every worker is dead anyway."""
+        return self.probe(node)

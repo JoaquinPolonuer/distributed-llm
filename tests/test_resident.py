@@ -3,6 +3,7 @@
     python3 -m unittest tests.test_resident
 """
 import subprocess
+import time
 import unittest
 from types import SimpleNamespace
 
@@ -147,6 +148,39 @@ class ResidentTests(unittest.TestCase):
         self.assertEqual([m for m, _ in s.models_used], ["qwen32-sim"])
         self.assertFalse(decode.calls)
         self.assertTrue(all(n.state is State.ALIVE for n in runner.membership.nodes()))
+
+    def test_a_silent_stage_is_blamed_alone_after_the_watchdog_kills_everything(self):
+        membership = office()
+        spec = office_spec()
+        plan = place(spec, membership.nodes(), "coordinator")
+        workers = {s.node: FakeProcess() for s in plan.stages[1:]}
+        workers[plan.drafter] = FakeProcess()
+
+        def hangs_until_killed(target, draft, prompt, eos, limit, k, *, mode, trace, on_step):
+            # Martín's Mac lost Wi-Fi: no answer and no EOF, until abort() kills the workers.
+            while workers["martin"].returncode is None:
+                time.sleep(0.01)
+            raise EOFError("Se desconectó la etapa")
+
+        factory = ResidentFactory(
+            spec, SimpleNamespace(stages=[SimpleNamespace()] + [
+                SimpleNamespace(process=workers[s.node]) for s in plan.stages[1:]]),
+            SimpleNamespace(process=workers[plan.drafter]), drafter=plan.drafter,
+            stages=[(s.node, s.start, s.stop) for s in plan.stages],
+            decode=hangs_until_killed, probe=lambda node: node.id != "martin")
+        runner = Runner([factory, SimulatedFactory(fallback_spec())], membership,
+                        RunnerConfig(coordinator="coordinator", first_step_timeout_s=0.3,
+                                     step_timeout_s=0.3))
+        s = session()
+        runner.run(s)
+        self.assertEqual(s.status, Status.DONE, s.error)
+        self.assertEqual(s.committed, reference(s.prompt_ids, 40))
+        self.assertEqual(s.failovers[0].lost, ("martin",))
+        self.assertTrue(all(p.returncode is not None for p in workers.values()))
+        states = {n.id: n.state for n in runner.membership.nodes()}
+        self.assertEqual(states.pop("martin"), State.GONE)
+        self.assertTrue(all(state is State.ALIVE for state in states.values()), states)
+        self.assertEqual([m for m, _ in s.models_used], ["qwen72-sim", "qwen32-sim"])
 
     def test_the_watchdog_abort_kills_the_resident_workers(self):
         runner, factory, _, workers, _ = resident_office()
