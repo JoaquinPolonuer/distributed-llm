@@ -102,6 +102,14 @@ uv run --frozen python -m dashboard --events .cluster/live.jsonl --host 0.0.0.0 
 
    El panel de administración queda en `http://<coordinadora>:8787/admin`.
 
+Si el piloto ya tiene el 72B cargado (`elastic.ab.target_pipeline` y `draft_pipeline`),
+`gateway.resident.ResidentFactory` se lo pasa al `Runner` sin cargar nada otra vez: el
+runner sigue vigilando cada paso, marca la Mac que se cae, re-planifica y retoma desde los
+tokens confirmados. Va primera en la cadena, antes del `--fallback`. Sirve solo el reparto
+que está en memoria y nunca descarga ni arranca procesos: si muere una etapa cargada, la
+respuesta sigue con el modelo de respaldo. `run_on` corre el `decode` en el hilo de MLX del
+piloto. Los eventos van a `.cluster/live.jsonl` si el `Runner` recibe la `Console`.
+
 Qué cambia frente al piloto:
 
 - Los clientes hablan la API de OpenAI en `/v1/chat/completions` con una clave; el

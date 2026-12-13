@@ -31,6 +31,13 @@ class StageLost(Exception):
         self.nodes = tuple(nodes)
 
 
+class PlanRefused(Exception):
+    """This factory cannot serve this plan (it serves a fixed, already loaded layout).
+
+    Not a lost Mac: the runner tries the next model of the chain instead.
+    """
+
+
 class Cancelled(Exception):
     """The client went away; stop generating."""
 

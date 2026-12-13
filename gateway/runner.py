@@ -23,7 +23,7 @@ import time
 from dataclasses import dataclass
 from typing import Callable
 
-from .engine import Cancelled, Engine, EngineFactory, StageLost
+from .engine import Cancelled, Engine, EngineFactory, PlanRefused, StageLost
 from .membership import Membership, holds_layers
 from .placement import Plan, place
 from .sessions import Failover, Session, Status
@@ -106,10 +106,11 @@ class Runner:
     def models(self) -> list[str]:
         return [f.spec.name for f in self.chain]
 
-    def _choose(self, allowed: tuple[str, ...] = ()) -> tuple[EngineFactory, Plan]:
+    def _choose(self, allowed: tuple[str, ...] = (),
+                refused: frozenset = frozenset()) -> tuple[EngineFactory, Plan]:
         nodes = self.membership.nodes()
         for factory in self.chain:
-            if allowed and factory.spec.name not in allowed:
+            if (allowed and factory.spec.name not in allowed) or id(factory) in refused:
                 continue
             previous = self.plan if factory is self.factory else None
             plan = place(factory.spec, nodes, self.config.coordinator, previous)
@@ -122,13 +123,17 @@ class Runner:
 
         `allowed` restricts the fallback chain to these model names (empty: any).
         """
-        for _ in range(self.config.max_failovers + 1):
-            factory, plan = self._choose(allowed)
+        refused: set[int] = set()
+        for _ in range(self.config.max_failovers + len(self.chain) + 1):
+            factory, plan = self._choose(allowed, frozenset(refused))
             if (self.engine is not None and not self._stale
                     and factory is self.factory and plan is self.plan):
                 return self.engine
             try:
                 return self._switch(factory, plan)
+            except PlanRefused as exc:
+                log.info("%s no sirve el plan %s: %s", factory.spec.name, plan.describe(), exc)
+                refused.add(id(factory))
             except StageLost as exc:
                 # A Mac failed while loading: mark it and try the next plan.
                 if not self._mark_lost(exc, plan):
