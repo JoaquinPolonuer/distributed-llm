@@ -19,6 +19,7 @@ class HubTests(unittest.TestCase):
 
     def test_ranges_resume_and_reindex(self):
         import mlx.core as mx
+        from elastic.model import read_weights
 
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
@@ -51,6 +52,10 @@ class HubTests(unittest.TestCase):
                 _, _, _, paths = layout("gemma31", ["host"], [2, 2], root)
                 download(paths[0])
                 p = paths[1]
+                ram = read_weights(p, json.loads((p / "stage.json").read_text()))
+                self.assertFalse((p / "weights.safetensors").exists())
+                self.assertEqual(ram["layers.0.weight"].item(), 2)
+                self.assertEqual(ram["layers.1.weight"].item(), 3)
                 (p / "weights.part").write_bytes((p / "header.bin").read_bytes() + b"\x02")
                 download(p)
                 remote.reset_mock()

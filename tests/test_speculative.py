@@ -1,0 +1,108 @@
+import json
+import tempfile
+import unittest
+from contextlib import ExitStack
+from pathlib import Path
+
+import mlx.core as mx
+import mlx.nn as nn
+from mlx.utils import tree_flatten
+
+from elastic.__main__ import reference
+from elastic.ab import summarize
+from elastic.ab_report import aggregate
+from elastic.checkpoint import prepare
+from elastic.cluster import worker
+from elastic.model import ARCH, loaded_stage
+from elastic.speculative import Dedicated, Pipeline, decode, verify
+
+
+class VerifyTests(unittest.TestCase):
+    def test_matched_report(self):
+        row = dict(mode="A", target="qwen72", draft=None, k=0, match=True,
+                   same_across_modes=True, ids=[1, 2, 3], prompt_hash="a", prompt="suma",
+                   total_s=4, decode_s=2, proposed=0, accepted=0, draft_s=0,
+                   verify_s=2, target_transport_s=0.1, draft_transport_s=0)
+        spec = dict(row, draft="0.5", k=2, decode_s=1, proposed=2, accepted=1,
+                    draft_s=0.2, verify_s=0.8, total_s=3)
+        stats = aggregate([spec, row])["A", "0.5", 2]
+        self.assertEqual(stats["speedup"], 2)
+        self.assertEqual(stats["acceptance"], 0.5)
+        self.assertEqual(stats["transport_ms"], 50)
+        with self.assertRaises(ValueError):
+            aggregate([row, dict(spec, ids=[1, 2, 4])])
+        with self.assertRaises(ValueError):
+            aggregate([row, dict(spec, prompt_hash="b")])
+
+    def test_first_partial_all_and_eos(self):
+        target = [4, 5, 6, 7]
+        self.assertEqual(verify([0, 5, 6], target, set()), ([4], 0))
+        self.assertEqual(verify([4, 5, 0], target, set()), ([4, 5, 6], 2))
+        self.assertEqual(verify([4, 5, 6], target, set()), (target, 3))
+        self.assertEqual(verify([4, 5, 6], target, {5}), ([4, 5], 2))
+        self.assertEqual(verify([4, 1, 6], target, {5}), ([4, 5], 1))
+        self.assertEqual(verify([], [7], {7}), ([7], 0))
+        with self.assertRaises(ValueError):
+            verify([1], [2], set())
+
+    def tiny(self, path, seed):
+        path.mkdir()
+        cfg = dict(model_type="qwen2", hidden_size=128, num_hidden_layers=4,
+                   intermediate_size=256, num_attention_heads=2, num_key_value_heads=1,
+                   vocab_size=256, rms_norm_eps=1e-6, tie_word_embeddings=False,
+                   quantization=dict(bits=4, group_size=64))
+        mx.random.seed(seed)
+        module = ARCH["qwen2"]
+        model = module.Model(module.ModelArgs.from_dict(cfg))
+        nn.quantize(model, bits=4, group_size=64)
+        mx.save_safetensors(str(path / "model.safetensors"), dict(tree_flatten(model.parameters())))
+        (path / "config.json").write_text(json.dumps(cfg))
+
+    def test_remote_blocks_and_cache_reuse(self):
+        with tempfile.TemporaryDirectory() as tmp, ExitStack() as stack:
+            root = Path(tmp)
+            path = root / "target"
+            other = root / "other"
+            self.tiny(path, 23)
+            self.tiny(other, 24)
+
+            def parts(folder, n):
+                return prepare(folder, n, cache=root / "cache")[2]
+
+            p = parts(path, 4)
+            with loaded_stage(parts(path, 2)[0], stop=1) as short:
+                self.assertEqual(len(short.net.layers), 1)
+                self.assertEqual(len(short.cache), 1)
+            with self.assertRaises(ValueError):
+                with loaded_stage(p[0], stop=2):
+                    pass
+            first = stack.enter_context(loaded_stage(p[0], p[1]))
+            last = stack.enter_context(worker("local", p[3], 3, 128, True, "blocks", p[2]))
+            target = Pipeline([first, last])
+            dedicated = Dedicated(stack.enter_context(worker(
+                "local", parts(path, 1)[0], 0, 128, True, "draft")))
+            d = parts(other, 2)
+            split = Pipeline([stack.enter_context(loaded_stage(d[0])),
+                              stack.enter_context(worker("local", d[1], 1, 128, True, "blocks"))])
+            prompt = [i % 256 for i in range(261)]
+            truth = reference(path, prompt, 14, set())
+            for draft, k in ((None, 0), (dedicated, 4), (split, 4), (split, 2), (dedicated, 1)):
+                result = decode(target, draft, prompt, set(), 14, k)
+                self.assertEqual(result["ids"], truth)
+                metrics = summarize(result)
+                self.assertGreater(metrics["tps"], 0)
+                self.assertGreater(metrics["target_transport_s"], 0)
+                self.assertLess(metrics["target_transport_s"], metrics["verify_s"])
+                self.assertLessEqual(metrics["draft_transport_s"], metrics["draft_s"])
+                self.assertEqual(sum(s["emitted"] for s in result["steps"]), 13)
+                self.assertEqual(metrics["draft_transport_s"] > 0, bool(k))
+                if draft is dedicated:
+                    self.assertTrue(all(s["proposed"] == s["accepted"] for s in result["steps"]))
+                if draft is split:
+                    self.assertTrue(any(s["accepted"] < s["proposed"] for s in result["steps"]))
+            eos = {truth[3]}
+            self.assertEqual(decode(target, dedicated, prompt, eos, 14, 4)["ids"],
+                             truth[:truth.index(truth[3])+1])
+            self.assertEqual(decode(target, split, prompt, set(), 1, 4)["ids"], truth[:1])
+            self.assertEqual(decode(target, dedicated, prompt[:3], set(), 8, 3)["ids"],
+                             reference(path, prompt[:3], 8, set()))

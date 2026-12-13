@@ -3,14 +3,16 @@
 Una Mac coordina la generación y también ejecuta la primera parte del modelo.
 Cada Mac adicional ejecuta un tramo consecutivo de capas. La lista de máquinas
 se define antes de cada ejecución. Se procesa una consulta por vez, con selección
-greedy y sin generación especulativa.
+greedy y [especulación opcional para Qwen2.5](#decodificación-especulativa-con-qwen25).
 
 ## Uso en la coordinadora
 
 Se necesita Apple Silicon, Metal, `uv`, `ssh` y `rsync`. La primera ejecución
 requiere Internet para instalar las dependencias y descargar
 [Qwen3-0.6B de 4 bits](https://huggingface.co/mlx-community/Qwen3-0.6B-4bit)
-con una revisión fija. El entorno usa Python 3.12 y las versiones de `uv.lock`.
+con una revisión fija si se usa el modelo por defecto. Para usar directamente
+el 72B ya repartido, corré `./run "Hola" --model qwen72` o `elastic.ab`.
+El entorno usa Python 3.12 y las versiones de `uv.lock`.
 
 ```bash
 ./run "¿Cuál es la capital de Argentina? Respondé en una oración."
@@ -38,7 +40,7 @@ copia completa de ninguno de estos dos modelos.
 Se toma primero la coordinadora y después el orden de `.cluster/hosts`.
 El reparto presupone 16, 16, 24 y 24 GB de RAM y reserva más disco en
 la última Mac. Gemma usa solo texto, con atención global y de ventana
-deslizante. Los dos modelos usan generación greedy sin especulación.
+deslizante. `./run` usa generación greedy en ambos modelos.
 
 ```bash
 # Descargar o reanudar las partes en paralelo entre las Macs
@@ -57,6 +59,55 @@ cabecera, los rangos HTTP y el tamaño esperado. Esta ruta no valida la suma
 SHA-256 del archivo original completo. El modo `--verify` requiere una copia
 local completa y se desactiva para estos alias. Cambiar el orden de las Macs
 o las cantidades con `--layers` puede requerir espacio para otras partes.
+
+## Decodificación especulativa con Qwen2.5
+
+`elastic.ab` compara dos repartos del 72B Instruct a 4 bits. Cada prueba
+usa **un único drafter** Qwen2.5 Instruct a 4 bits, de 0.5B o 1.5B.
+El orden es la coordinadora y luego las tres líneas de `.cluster/hosts`.
+
+| Prueba | Capas del 72B por Mac | Capas del 0.5B | Capas del 1.5B |
+|---|---|---|---|
+| A, drafter dedicado | 21 / 0 / 33 / 26 | 0 / 24 / 0 / 0 | 0 / 28 / 0 / 0 |
+| B, drafter repartido | 13 / 18 / 30 / 19 | 6 / 6 / 6 / 6 | 7 / 7 / 7 / 7 |
+
+A reutiliza las partes de B y agrega 8 capas en la coordinadora (3,68 GiB)
+y 10 en la tercera Mac (4,60 GiB). Las últimas 7 capas de esa tercera
+etapa se ejecutan en la cuarta Mac (3,22 GiB). Con `--ram-tail`, si
+esas 7 capas faltan en disco se descargan directamente a RAM en cada
+arranque de A y se liberan al cerrar el proceso.
+En A se intercambian IDs una vez por tanda con la segunda Mac. En B
+cada token propuesto atraviesa las etapas del drafter vía la coordinadora.
+En ambos casos el 72B verifica la tanda en una pasada, acepta el prefijo
+coincidente y elige el siguiente token. Se recortan las cachés KV al
+último prefijo confirmado antes de continuar.
+
+```bash
+uv run --frozen python -u -m elastic.ab --modes A B --drafts 0.5 1.5 --k 2 4 --max-tokens 48
+uv run --frozen python -m elastic.ab_report .cluster/ab.jsonl
+```
+
+Cada reparto arranca con un control greedy sin drafter. Se calienta cada
+configuración, se prueban una suma y una función Python y se comparan los
+IDs completos con el control de cada reparto y con el primero de la corrida.
+El comando sale con error si hay diferencias. Se pueden elegir un solo
+reparto, tamaño o K, pasar otro texto con `--prompt` o usar `--repeats 3`.
+K es el máximo de tokens propuestos por tanda. Los rangos del JSONL
+excluyen el extremo superior.
+
+Cada ejecución agrega filas a `.cluster/ab.jsonl`. Usá `--output` para
+separar corridas. El archivo contiene los IDs de salida, tiempos y
+aceptación por tanda. `total_s` incluye procesar el prompt en ambos
+modelos y excluye la carga y el calentamiento. `tps` usa los tokens
+posteriores al primero divididos por `decode_s`. Los tiempos de transporte
+forman parte de `draft_s` y `verify_s`. Incluyen copias, serialización,
+SSH y espera de procesos. El drafter y la verificación se ejecutan en serie.
+
+`elastic.ab_report` también acepta varios archivos. Verifica la igualdad
+de los tokens por prompt entre sesiones y pide el mismo conjunto de
+consultas en cada configuración. Calcula la velocidad dividiendo el total
+de tokens posteriores al primero por el tiempo acumulado de generación.
+El factor compara cada resultado con el control de su propio reparto.
 
 ## Sumar otra Mac
 

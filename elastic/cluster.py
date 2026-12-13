@@ -73,7 +73,7 @@ def upload_weights(host, folder, data):
             time.sleep(2 ** attempt)
 
 
-def deploy(host, folder):
+def deploy(host, folder, *, metadata_only=False):
     validate(host)
     ssh = ssh_options() + [host]
     data = f"stages/{folder.parent.name}/{folder.name}"
@@ -96,8 +96,9 @@ def deploy(host, folder):
     subprocess.run([*ssh, f"cd {REMOTE} && ./bin/uv sync --frozen --python 3.12"], check=True)
     if (folder / "header.bin").is_file():
         sync([folder / "stage.json", folder / "header.bin"], f"{data}/")
-        subprocess.run([*ssh, f"cd {REMOTE} && .venv/bin/python -m elastic.hub {data}"],
-                       check=True)
+        if not metadata_only:
+            subprocess.run([*ssh, f"cd {REMOTE} && .venv/bin/python -m elastic.hub {data}"],
+                           check=True)
     else:
         sync([folder / "stage.json"], f"{data}/")
         upload_weights(host, folder, data)
@@ -118,10 +119,12 @@ class Worker:
         self.width = width
         self.last = last
 
-    def forward(self, x, position):
-        from .wire import receive, send
+    def forward(self, x, position, *, block=None):
+        from .wire import BLOCK, receive, send
+        if block is not None:
+            self.process.stdin.write(BLOCK.pack(position, block))
         send(self.process.stdin, x, self.rank, position)
-        rows = 1 if self.last else x.shape[1]
+        rows = 1 if self.last and not block else x.shape[1]
         result = receive(self.process.stdout, self.rank, position, self.width, rows, with_time=True)
         if result is None:
             raise EOFError(f"Se desconectó la etapa {self.rank}")
@@ -130,11 +133,26 @@ class Worker:
 
 
 @contextmanager
-def worker(host, path, rank, width, last):
+def worker(host, path, rank, width, last, mode="single", extra=None, stop=None, ram_extra=False):
+    if mode not in ("single", "blocks", "draft"):
+        raise ValueError(mode)
     if host == "local":
-        command = [sys.executable, "-m", "elastic.worker", str(path.resolve())]
+        command = [sys.executable, "-m", "elastic.worker", str(path.resolve()), mode]
+        if extra:
+            command.append(str(extra.resolve()))
     else:
         command = deploy(host, path)
+        command[-1] += " " + mode
+        if extra:
+            deploy(host, extra, metadata_only=ram_extra)
+            command[-1] += f" stages/{extra.parent.name}/{extra.name}"
+    if stop is not None:
+        if not extra or not isinstance(stop, int):
+            raise ValueError("Para recortar la etapa se requiere una parte adicional y un límite")
+        if host == "local":
+            command.append(str(stop))
+        else:
+            command[-1] += f" {stop}"
     with subprocess.Popen(command, cwd=ROOT, stdin=subprocess.PIPE, stdout=subprocess.PIPE) as p:
         try:
             ready = p.stdout.readline(256)

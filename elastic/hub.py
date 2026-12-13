@@ -138,36 +138,41 @@ def _download(path):
         out.seek(0, 2)
         if shutil.disk_usage(path).free < meta["size"] - out.tell() + 3 * 2**30:
             raise OSError("Espacio insuficiente para conservar 3 GiB libres")
-        pos = len(header)
-        rank = meta["rank"]
-        print(f"Etapa {rank}: {out.tell()/2**30:.2f} / {meta['size']/2**30:.2f} GiB",
-              file=sys.stderr, flush=True)
-        for filename, a, b in meta["segments"]:
-            retries = 0
-            while out.tell() < pos+b-a:
-                start = a + out.tell() - pos
-                end = min(b, start + (256 << 20))
-                before = out.tell()
-                try:
-                    with read_range(meta["source"]+filename, start, end) as response:
-                        shutil.copyfileobj(response, out, length=1 << 20)
-                    if out.tell()-before != end-start:
-                        raise IOError("Rango incompleto")
-                    retries = 0
-                except (OSError, http.client.HTTPException) as exc:
-                    retries = retries + 1 if before == out.tell() else 1
-                    if retries > 6:
-                        raise
-                    print(f"Etapa {rank}: reintentando desde {out.tell()} ({exc})",
-                          file=sys.stderr, flush=True)
-                    time.sleep(min(30, 2**retries))
-                if before >> 30 != out.tell() >> 30:
-                    print(f"Etapa {rank}: {out.tell()/2**30:.2f} GiB", file=sys.stderr, flush=True)
-            pos += b-a
-        if out.tell() != meta["size"]:
-            raise IOError("Parte incompleta")
+        stream_weights(meta, len(header), out)
     part.replace(dest)
-    print(f"Etapa {rank} descargada", file=sys.stderr, flush=True)
+    print(f"Etapa {meta['rank']} descargada", file=sys.stderr, flush=True)
+
+
+def stream_weights(meta, header_size, out):
+    """Write remaining tensor ranges to a file or a temporary memory buffer."""
+    pos = header_size
+    rank = meta["rank"]
+    print(f"Etapa {rank}: {out.tell()/2**30:.2f} / {meta['size']/2**30:.2f} GiB",
+          file=sys.stderr, flush=True)
+    for filename, a, b in meta["segments"]:
+        retries = 0
+        while out.tell() < pos+b-a:
+            start = a + out.tell() - pos
+            end = min(b, start + (256 << 20))
+            before = out.tell()
+            try:
+                with read_range(meta["source"]+filename, start, end) as response:
+                    shutil.copyfileobj(response, out, length=1 << 20)
+                if out.tell()-before != end-start:
+                    raise IOError("Rango incompleto")
+                retries = 0
+            except (OSError, http.client.HTTPException) as exc:
+                retries = retries + 1 if before == out.tell() else 1
+                if retries > 6:
+                    raise
+                print(f"Etapa {rank}: reintentando desde {out.tell()} ({exc})",
+                      file=sys.stderr, flush=True)
+                time.sleep(min(30, 2**retries))
+            if before >> 30 != out.tell() >> 30:
+                print(f"Etapa {rank}: {out.tell()/2**30:.2f} GiB", file=sys.stderr, flush=True)
+        pos += b-a
+    if out.tell() != meta["size"]:
+        raise IOError("Parte incompleta")
 
 
 if __name__ == "__main__":

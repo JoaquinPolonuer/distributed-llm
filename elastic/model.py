@@ -1,3 +1,4 @@
+import io
 import json
 import sys
 from contextlib import contextmanager
@@ -11,19 +12,56 @@ from mlx_lm.models import gemma4_text, qwen2, qwen3
 ARCH = {"qwen2": qwen2, "qwen3": qwen3, "gemma4_text": gemma4_text}
 
 
+def read_weights(path, meta):
+    weights = path / "weights.safetensors"
+    if weights.exists():
+        return mx.load(str(weights))
+    from .hub import stream_weights
+
+    # Remote stages deployed with just their range manifest can load a small
+    # extension directly into RAM without writing a second copy to disk.
+    header = (path / "header.bin").read_bytes()
+    with io.BytesIO() as buffer:
+        buffer.write(header)
+        stream_weights(meta, len(header), buffer)
+        buffer.seek(0)
+        tensors = mx.load(buffer, format="safetensors")
+        mx.eval(tensors)
+        return tensors
+
+
 @contextmanager
-def loaded_stage(path):
+def loaded_stage(path, extra=None, stop=None):
     """Keep at most this shard resident during inference, within Metal's budget."""
     previous = None
     if mx.metal.is_available():
         budget = mx.device_info()["max_recommended_working_set_size"]
-        size = (path / "weights.safetensors").stat().st_size
+        weights = path / "weights.safetensors"
+        size = (weights.stat().st_size if weights.exists() else
+                json.loads((path / "stage.json").read_text())["size"])
         try:
             previous = mx.set_wired_limit(min(size, budget))
+            # A local draft can be loaded inside an already resident target.
+            if previous:
+                mx.set_wired_limit(min(previous + size, budget))
         except (ValueError, RuntimeError) as exc:
             print(f"Metal no pudo mantener la etapa en memoria: {exc}", file=sys.stderr)
     try:
-        yield Stage(path)
+        primary = Stage(path, stop)
+        if extra is None:
+            yield primary
+        else:
+            # Joining adjacent cached slices avoids writing a second full partition.
+            with loaded_stage(extra) as other:
+                left, right = sorted((primary, other), key=lambda s: s.meta["start"])
+                if (left.meta["stop"] != right.meta["start"] or left.args != right.args
+                        or left.meta.get("source") != right.meta.get("source")
+                        or primary.gemma or other.meta["start"] == 0):
+                    raise ValueError("Partes de target incompatibles")
+                primary.net.layers = left.net.layers + right.net.layers
+                primary.cache = left.cache + right.cache
+                primary.meta.update(start=left.meta["start"], stop=right.meta["stop"])
+                yield primary
     finally:
         if previous is not None:
             mx.synchronize()
@@ -46,14 +84,22 @@ class Blocks(nn.Module):
 
 
 class Stage:
-    def __init__(self, path):
+    def __init__(self, path, stop=None):
         self.meta = json.loads((path / "stage.json").read_text())
+        if stop is not None:
+            if not self.meta["start"] < stop <= self.meta["stop"]:
+                raise ValueError("Rango de capas inválido")
+            self.meta["stop"] = stop
         config = self.meta["config"]
         self.args = ARCH[config["model_type"]].ModelArgs.from_dict(config)
         self.gemma = self.args.model_type == "gemma4_text"
         start, stop = self.meta["start"], self.meta["stop"]
         self.net = Blocks(self.args, start, stop)
-        weights = mx.load(str(path / "weights.safetensors"))
+        weights = read_weights(path, self.meta)
+        # Dropping the suffix before eval lets another Mac own those layers
+        # while keeping the full on-disk shard available for topology B.
+        weights = {k: v for k, v in weights.items() if not k.startswith("layers.")
+                   or int(k.split(".", 2)[1]) < stop - start}
         if q := config.get("quantization"):
             def predicate(name, module):
                 if name + ".scales" not in weights:
@@ -97,11 +143,21 @@ class Stage:
         return x
 
     def predict(self, hidden):
-        x = self.net.norm(hidden[:, -1:, :])
+        return self.predict_block(hidden[:, -1:, :])[0]
+
+    def predict_block(self, hidden):
+        x = self.net.norm(hidden)
         if self.args.tie_word_embeddings:
             logits = self.net.embed_tokens.as_linear(x)
         else:
             logits = self.net.lm_head(x)
         if self.gemma and self.args.final_logit_softcapping:
             logits = gemma4_text.logit_softcap(self.args.final_logit_softcapping, logits)
-        return mx.argmax(logits[0, -1]).item()
+        return mx.argmax(logits[0], axis=-1).tolist()
+
+    def rewind(self, position):
+        """Discard any uncommitted suffix before consuming the next input."""
+        for cache in self.cache:
+            n = cache.offset - position
+            if position < 0 or n < 0 or (n and (not cache.is_trimmable() or cache.trim(n) != n)):
+                raise ValueError(f"No se puede volver a la posición {position}")

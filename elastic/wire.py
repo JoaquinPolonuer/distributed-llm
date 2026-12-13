@@ -8,6 +8,7 @@ import numpy as np
 HEADER = struct.Struct("!4sIIIIIQ")
 DTYPES = (mx.bfloat16, mx.float16, mx.float32)
 CHUNK = 256
+BLOCK = struct.Struct("!I?")  # KV length to retain, return all hidden states
 
 
 def send(stream, x, rank, position, compute_ns=0):
