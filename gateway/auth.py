@@ -2,6 +2,8 @@
 
 Keys are never stored. The key file holds `sha256(key)` per team, so a leaked
 file does not leak working keys. Lookups compare digests in constant time.
+A team sets the limits of everyone in it; its own key (for services) is
+optional. People's keys live in `gateway.people`.
 
 Key file (JSON), created and extended with `python -m gateway keys add`:
 
@@ -18,8 +20,10 @@ import secrets
 import threading
 import time
 from collections import deque
-from dataclasses import asdict, dataclass, field
+from dataclasses import asdict, dataclass
 from pathlib import Path
+
+from .ledger import next_day
 
 KEY_PREFIX = "sk-office-"
 NAME_CHARS = set("abcdefghijklmnopqrstuvwxyz0123456789-_.")
@@ -31,6 +35,10 @@ class AuthError(Exception):
 
 class Forbidden(Exception):
     """The team exists but may not do this (HTTP 403)."""
+
+
+class NotFound(Exception):
+    """An admin action names a person or Mac that does not exist (HTTP 404)."""
 
 
 class QuotaExceeded(Exception):
@@ -49,19 +57,33 @@ def new_key() -> str:
     return KEY_PREFIX + secrets.token_urlsafe(24)
 
 
+def valid_team_name(name: object) -> bool:
+    return isinstance(name, str) and bool(name) and set(name) <= NAME_CHARS and len(name) <= 32
+
+
+def bearer_digest(authorization: str | None) -> str:
+    """`Authorization: Bearer <key>` -> sha256(key), or AuthError."""
+    if not authorization or authorization[:7].lower() != "bearer ":
+        raise AuthError("Missing bearer API key")
+    key = authorization[7:].strip()
+    if not key:
+        raise AuthError("Missing bearer API key")
+    return digest(key)
+
+
 @dataclass(frozen=True)
 class Team:
     name: str
-    key_sha256: str
+    key_sha256: str  # "" = no team key: only its people's keys work
     priority: int = 1  # 0 = interactive (served first), higher = batch
     requests_per_minute: int = 60
     tokens_per_day: int = 500_000
     models: tuple[str, ...] = ()  # empty = every model
 
     def __post_init__(self):
-        if not self.name or not set(self.name) <= NAME_CHARS or len(self.name) > 32:
+        if not valid_team_name(self.name):
             raise ValueError(f"Nombre de equipo inválido: {self.name!r}")
-        if len(self.key_sha256) != 64:
+        if self.key_sha256 and len(self.key_sha256) != 64:
             raise ValueError("key_sha256 debe ser un SHA-256 en hexadecimal")
         if self.priority < 0 or self.requests_per_minute < 1 or self.tokens_per_day < 1:
             raise ValueError("Prioridad y límites deben ser positivos")
@@ -114,68 +136,59 @@ class KeyStore:
     def teams(self) -> list[Team]:
         return list(self._teams)
 
-    def authenticate(self, authorization: str | None) -> Team:
-        """`Authorization: Bearer <key>` -> Team, or AuthError."""
-        if not authorization or authorization[:7].lower() != "bearer ":
-            raise AuthError("Missing bearer API key")
-        presented = digest(authorization[len("Bearer "):].strip())
+    def team(self, name: str) -> Team:
+        """The team called `name`; an unlisted team gets the default limits."""
+        found = next((t for t in self._teams if t.name == name), None)
+        return found or Team(name, "")
+
+    def find(self, presented_sha256: str) -> Team | None:
+        """The team whose key has this digest, or None."""
         found = None
         # Check every team so the time taken does not reveal which one matched.
         for team in self._teams:
-            if hmac.compare_digest(presented, team.key_sha256):
+            if team.key_sha256 and hmac.compare_digest(presented_sha256, team.key_sha256):
                 found = team
+        return found
+
+    def authenticate(self, authorization: str | None) -> Team:
+        """`Authorization: Bearer <key>` -> Team, or AuthError."""
+        found = self.find(bearer_digest(authorization))
         if found is None:
             raise AuthError("Invalid API key")
         return found
 
 
-@dataclass
-class _Usage:
-    requests: deque = field(default_factory=deque)  # monotonic times of the last minute
-    day: int = -1
-    tokens: int = 0
-
-
 class Limits:
     """Per-team sliding-window request rate and a daily token budget.
 
-    `admit` is called when a request arrives, `charge` when its tokens are
-    known. Thread-safe. `clock` is wall time (for the day), `monotonic` for
-    the window; both are injectable for tests.
+    `admit` is called when a request arrives, with what the team spent today
+    (from the ledger, so a restart does not reset the budget). Thread-safe.
+    `clock` is wall time (for the day), `monotonic` for the window; both are
+    injectable for tests.
     """
 
     def __init__(self, *, clock=time.time, monotonic=time.monotonic):
         self._clock = clock
         self._monotonic = monotonic
-        self._usage: dict[str, _Usage] = {}
+        self._requests: dict[str, deque] = {}  # team -> monotonic times of the last minute
         self._lock = threading.Lock()
 
-    def _get(self, team: Team) -> _Usage:
-        usage = self._usage.setdefault(team.name, _Usage())
-        today = int(self._clock() // 86400)
-        if usage.day != today:
-            usage.day, usage.tokens = today, 0
-        return usage
-
-    def admit(self, team: Team) -> None:
+    def admit(self, team: Team, spent_today: int) -> None:
         now = self._monotonic()
         with self._lock:
-            usage = self._get(team)
-            while usage.requests and now - usage.requests[0] >= 60:
-                usage.requests.popleft()
-            if len(usage.requests) >= team.requests_per_minute:
-                retry = 60 - (now - usage.requests[0])
+            window = self._requests.setdefault(team.name, deque())
+            while window and now - window[0] >= 60:
+                window.popleft()
+            if len(window) >= team.requests_per_minute:
+                retry = 60 - (now - window[0])
                 raise QuotaExceeded("Rate limit reached for this team", max(1, round(retry)))
-            if usage.tokens >= team.tokens_per_day:
+            if spent_today >= team.tokens_per_day:
+                wall = self._clock()
                 raise QuotaExceeded("Daily token quota reached for this team",
-                                    86400 - int(self._clock()) % 86400)
-            usage.requests.append(now)
+                                    max(1, round(next_day(wall) - wall)))
+            window.append(now)
 
-    def charge(self, team: Team, tokens: int) -> None:
+    def requests_last_minute(self) -> dict[str, int]:
+        now = self._monotonic()
         with self._lock:
-            self._get(team).tokens += max(0, tokens)
-
-    def usage(self) -> dict[str, dict]:
-        with self._lock:
-            return {name: dict(tokens_today=u.tokens, requests_last_minute=len(u.requests))
-                    for name, u in self._usage.items()}
+            return {name: sum(1 for t in w if now - t < 60) for name, w in self._requests.items()}

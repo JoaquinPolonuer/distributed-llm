@@ -1,0 +1,129 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Oficina IA · Administración</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="/admin/style.css">
+</head>
+<body>
+<main class="viz-root">
+  <header class="top">
+    <div>
+      <h1>Oficina IA</h1>
+      <p class="sub">Administración: personas, Macs y consumo</p>
+    </div>
+    <div class="top-right">
+      <span class="badge" id="status" role="status">Sin conectar</span>
+      <button type="button" class="ghost" id="logout" hidden>Salir</button>
+    </div>
+  </header>
+
+  <section class="login panel" id="login" aria-labelledby="login-title">
+    <h2 id="login-title">Clave de administración</h2>
+    <p class="note">Se guarda solo en esta pestaña (sessionStorage) y se borra al cerrarla.</p>
+    <form id="login-form">
+      <input type="password" id="admin-key" autocomplete="off" placeholder="adm-…" required
+             aria-label="Clave de administración">
+      <button type="submit">Entrar</button>
+    </form>
+    <p class="error" id="login-error" role="alert"></p>
+  </section>
+
+  <div id="app" hidden>
+    <section class="kpis" aria-label="Resumen">
+      <article class="tile"><h2>Macs conectadas</h2><p class="value" id="k-online">—</p>
+        <p class="note" id="k-online-note">&nbsp;</p></article>
+      <article class="tile"><h2>Prestando ahora</h2><p class="value" id="k-lending">—</p>
+        <p class="note" id="k-lending-note">&nbsp;</p></article>
+      <article class="tile"><h2>Tokens hoy</h2><p class="value" id="k-tokens">—</p>
+        <p class="note" id="k-tokens-note">&nbsp;</p></article>
+      <article class="tile"><h2>Modelo</h2><p class="value small" id="k-model">—</p>
+        <p class="note" id="k-plan">&nbsp;</p></article>
+      <article class="tile"><h2>Auditoría</h2><p class="value small" id="k-audit">—</p>
+        <p class="note" id="k-audit-note">&nbsp;</p></article>
+    </section>
+
+    <section class="panel" aria-labelledby="fleet-title">
+      <div class="panel-head">
+        <h2 id="fleet-title">Personas y Macs</h2>
+        <div class="legend" id="legend"></div>
+      </div>
+      <p class="pending" id="pending" role="status" hidden></p>
+      <div class="table-wrap"><table id="fleet">
+        <thead><tr>
+          <th>Persona</th><th>Equipo</th><th>Mac</th><th>Estado</th><th>Visto</th>
+          <th class="num">Presta</th><th>Rol</th><th>Motivo</th>
+          <th class="num">Tokens hoy</th><th>Clave</th><th>Acciones</th>
+        </tr></thead>
+        <tbody></tbody>
+      </table></div>
+    </section>
+
+    <section class="panel" aria-labelledby="usage-title">
+      <div class="panel-head">
+        <h2 id="usage-title">Consumo</h2>
+        <div class="segmented" role="group" aria-label="Período">
+          <button type="button" data-days="1" aria-pressed="true">Hoy</button>
+          <button type="button" data-days="7" aria-pressed="false">7 días</button>
+          <button type="button" data-days="30" aria-pressed="false">30 días</button>
+        </div>
+      </div>
+      <div class="usage-grid">
+        <div>
+          <h3>Por persona</h3>
+          <div class="table-wrap"><table id="usage-people" class="sortable">
+            <thead><tr>
+              <th data-key="name">Persona</th><th data-key="team">Equipo</th>
+              <th data-key="tokens" class="num">Tokens</th>
+              <th data-key="requests" class="num">Pedidos</th>
+              <th data-key="failures" class="num">Fallidos</th>
+              <th data-key="failovers" class="num">Failovers</th>
+              <th data-key="tok_s" class="num">tok/s</th>
+            </tr></thead>
+            <tbody></tbody>
+          </table></div>
+        </div>
+        <div>
+          <h3>Tokens por persona</h3>
+          <div class="bars" id="usage-bars" role="img" aria-label="Tokens por persona"></div>
+          <h3>Por equipo</h3>
+          <div class="table-wrap"><table id="usage-teams">
+            <thead><tr><th>Equipo</th><th class="num">Tokens</th><th class="num">Pedidos</th>
+              <th class="num">Fallidos</th><th class="num">tok/s</th>
+              <th class="num">Cupo diario</th></tr></thead>
+            <tbody></tbody>
+          </table></div>
+        </div>
+      </div>
+    </section>
+
+    <section class="panel" aria-labelledby="contrib-title">
+      <h2 id="contrib-title">Aporte de cada Mac</h2>
+      <div class="table-wrap"><table id="contrib">
+        <thead><tr><th>Mac</th><th>Dueño</th><th class="num">Tokens hoy</th>
+          <th class="num">Tokens 7 días</th><th class="num">Horas conectada (7 d)</th>
+          <th class="num">Horas prestando (7 d)</th></tr></thead>
+        <tbody></tbody>
+      </table></div>
+    </section>
+
+    <section class="panel" aria-labelledby="activity-title">
+      <h2 id="activity-title">Actividad</h2>
+      <p class="note" id="current">&nbsp;</p>
+      <div class="table-wrap"><table id="answers">
+        <thead><tr><th>Hora</th><th>Persona</th><th>Equipo</th><th>Modelo</th>
+          <th class="num">Tokens</th><th class="num">tok/s</th><th>Estado</th>
+          <th class="num">Failovers</th><th>Macs</th></tr></thead>
+        <tbody></tbody>
+      </table></div>
+      <h3>Failovers recientes</h3>
+      <ul class="events" id="failovers"></ul>
+      <p class="note">Sin texto de prompts ni respuestas: el panel solo ve metadatos.</p>
+    </section>
+  </div>
+</main>
+<script src="/admin/app.js"></script>
+</body>
+</html>

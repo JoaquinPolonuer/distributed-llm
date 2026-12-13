@@ -10,9 +10,10 @@ greedy y [especulación opcional para Qwen2.5](#decodificación-especulativa-con
 `python -m gateway` expone el clúster como una API compatible con OpenAI, con
 claves por equipo, cola justa, auditoría y failover: si una Mac se va a mitad
 de una respuesta, el gateway rearma el reparto y la respuesta sigue igual.
-Cada Mac se suma sola con el agente de `nodeagent/` (LaunchAgent). Para probarlo
-sin Macs: `python -m gateway serve --simulate`. Detalles en
-[gateway/README.md](gateway/README.md).
+Cada Mac se suma sola con el agente de `nodeagent/` (LaunchAgent), y su dueño
+recibe una clave personal (cuando un admin lo aprueba) y su IA en
+`http://127.0.0.1:8642/v1`. Los administradores ven personas, consumo y Macs en `/admin`. Para probarlo sin Macs:
+`python -m gateway serve --simulate`. Detalles en [gateway/README.md](gateway/README.md).
 
 ## Uso en la coordinadora
 

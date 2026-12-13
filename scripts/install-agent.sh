@@ -2,11 +2,14 @@
 # Install the office agent on this Mac so it joins the pool whenever it is on.
 #
 #   curl -fsSL http://<gateway>:8000/install.sh | sh -s -- --join <token>
-#   ./scripts/install-agent.sh --gateway http://<gateway>:8000 --join <token>
+#   ./scripts/install-agent.sh --gateway http://<gateway>:8000 --join <token> --owner "Ana Pérez"
 #   ./scripts/install-agent.sh --uninstall
 #
 # Installs a per-user LaunchAgent (starts at login, restarts if it stops).
 # No sudo. For a fleet, IT ships the same files as a LaunchDaemon via MDM.
+# The first heartbeat registers the owner (default: this macOS user's full
+# name) and stores their personal key; their AI is then at
+# http://127.0.0.1:8642/v1 whenever the Mac is on.
 set -eu
 
 LABEL="com.office-ai.agent"
@@ -16,12 +19,14 @@ PLIST="$HOME/Library/LaunchAgents/$LABEL.plist"
 GATEWAY="${OFFICE_AI_GATEWAY:-}"
 JOIN=""
 NAME=""
+OWNER=""
 
 while [ $# -gt 0 ]; do
     case "$1" in
         --gateway) GATEWAY="$2"; shift 2 ;;
         --join) JOIN="$2"; shift 2 ;;
         --label) NAME="$2"; shift 2 ;;
+        --owner) OWNER="$2"; shift 2 ;;
         --uninstall)
             launchctl bootout "gui/$(id -u)/$LABEL" 2>/dev/null || true
             rm -f "$PLIST"
@@ -35,6 +40,7 @@ done
 [ "$(uname -sm)" = "Darwin arm64" ] || { echo "Se necesita una Mac con Apple Silicon" >&2; exit 1; }
 [ -n "$GATEWAY" ] || { echo "Falta --gateway" >&2; exit 2; }
 [ -n "$JOIN" ] || { echo "Falta --join" >&2; exit 2; }
+[ -n "$OWNER" ] || OWNER="$(id -F 2>/dev/null || id -un)"
 PYTHON="$(command -v python3 || true)"
 [ -n "$PYTHON" ] && "$PYTHON" -c 'import sys; assert sys.version_info >= (3, 9)' 2>/dev/null \
     || { echo "Se necesita python3 (instalá las Command Line Tools: xcode-select --install)" >&2; exit 1; }
@@ -51,10 +57,21 @@ else
 fi
 
 umask 077
-"$PYTHON" - "$STATE/config.json" "$GATEWAY" "$JOIN" <<'EOF'
-import json, sys
-path, gateway, token = sys.argv[1:4]
-json.dump({"gateway": gateway, "join_token": token}, open(path, "w"))
+# Merge: a reinstall keeps the personal key this Mac already received.
+"$PYTHON" - "$STATE/config.json" "$GATEWAY" "$JOIN" "$OWNER" "$NAME" <<'EOF'
+import json, os, sys
+path, gateway, token, owner, label = sys.argv[1:6]
+try:
+    config = json.load(open(path))
+except (OSError, ValueError):
+    config = {}
+config.update(gateway=gateway, join_token=token, owner=owner)
+if label:
+    config["label"] = label
+tmp = path + ".install.tmp"  # replaced atomically: a running agent never reads half a file
+with open(os.open(tmp, os.O_CREAT | os.O_WRONLY | os.O_TRUNC, 0o600), "w") as f:
+    json.dump(config, f)
+os.replace(tmp, path)
 EOF
 umask 022
 
@@ -69,10 +86,14 @@ with open(plist, "wb") as f:
                    "StandardOutPath": logfile, "StandardErrorPath": logfile}, f)
 EOF
 
-launchctl bootout "gui/$(id -u)/$LABEL" 2>/dev/null || true
-launchctl bootstrap "gui/$(id -u)" "$PLIST"
+# One heartbeat first: it checks the token and registers the owner (an admin approves
+# them once in the panel; then the agent receives their key by itself).
 if ! (cd "$APP" && "$PYTHON" -m nodeagent --once); then
     echo "El gateway rechazó esta Mac o no responde. Revisá el token y $STATE/agent.log" >&2
     exit 1
 fi
+launchctl bootout "gui/$(id -u)/$LABEL" 2>/dev/null || true
+launchctl bootstrap "gui/$(id -u)" "$PLIST"
 echo "Listo. Esta Mac se une al pool cada vez que se enciende. Registro: $STATE/agent.log"
+echo "Tu IA, para cualquier programa compatible con OpenAI: http://127.0.0.1:8642/v1"
+echo "(si la oficina aprueba altas a mano, funciona cuando un administrador te apruebe en el panel)"

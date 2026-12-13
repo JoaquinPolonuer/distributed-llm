@@ -82,8 +82,11 @@ class Session:
     assembler: TextAssembler
     preview: str = ""  # first words of the prompt, for the console only
     allowed: tuple[str, ...] = ()  # models this answer may run on, best first (empty: any)
+    person: str | None = None  # the person's id; None for a team (service) key
     id: str = field(default_factory=lambda: "chatcmpl-" + uuid.uuid4().hex[:24])
     created: float = field(default_factory=time.time)
+    started: float | None = None  # monotonic, when the runner took it from the queue
+    ended: float | None = None  # monotonic, when it reached a final status
     committed: list[int] = field(default_factory=list)
     status: Status = Status.QUEUED
     finish_reason: str | None = None
@@ -165,6 +168,7 @@ class Session:
             self.status = status
             self.finish_reason = reason
             self.error = error
+            self.ended = time.monotonic()
             self._put(self._final_update())
             self._subscribers.clear()  # every client got the end; nothing more comes
         self.finished.set()
@@ -172,6 +176,13 @@ class Session:
     @property
     def text(self) -> str:
         return self.assembler.text
+
+    @property
+    def generation_s(self) -> float | None:
+        """Seconds from leaving the queue to the end (prompt, failovers and tokens)."""
+        if self.started is None or self.ended is None:
+            return None
+        return max(0.0, self.ended - self.started)
 
     @property
     def served_model(self) -> str:
@@ -188,14 +199,19 @@ class SessionStore:
         self._idempotent: dict[tuple[str, str], str] = {}
         self._lock = threading.Lock()
 
-    def add(self, session: Session, idempotency_key: str | None = None) -> tuple[Session, bool]:
-        """Store `session` -> (session, True), or (the earlier session with that key, False)."""
+    def add(self, session: Session, idempotency_key: str | None = None, *,
+            owner: str | None = None) -> tuple[Session, bool]:
+        """Store `session` -> (session, True), or (the earlier session with that key, False).
+
+        `owner` scopes the Idempotency-Key (default: the session's team).
+        """
+        owner = owner or session.team
         with self._lock:
             if idempotency_key:
-                earlier = self._idempotent.get((session.team, idempotency_key))
+                earlier = self._idempotent.get((owner, idempotency_key))
                 if earlier in self._sessions:
                     return self._sessions[earlier], False
-                self._idempotent[(session.team, idempotency_key)] = session.id
+                self._idempotent[(owner, idempotency_key)] = session.id
             self._sessions[session.id] = session
             while len(self._sessions) > self._keep:
                 old_id, _ = self._sessions.popitem(last=False)
@@ -209,9 +225,9 @@ class SessionStore:
             self._sessions.pop(session.id, None)
             self._idempotent = {k: v for k, v in self._idempotent.items() if v != session.id}
 
-    def get_idempotent(self, team: str, key: str) -> Session | None:
+    def get_idempotent(self, owner: str, key: str) -> Session | None:
         with self._lock:
-            session_id = self._idempotent.get((team, key))
+            session_id = self._idempotent.get((owner, key))
             return self._sessions.get(session_id) if session_id else None
 
     def get(self, session_id: str) -> Session | None:
