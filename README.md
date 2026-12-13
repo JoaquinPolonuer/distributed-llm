@@ -109,6 +109,45 @@ consultas en cada configuración. Calcula la velocidad dividiendo el total
 de tokens posteriores al primero por el tiempo acumulado de generación.
 El factor compara cada resultado con el control de su propio reparto.
 
+## Adelantar la próxima tanda en la Mac dedicada
+
+`elastic.ssd` usa el reparto A con el 72B y el 1.5B. Implementa la idea de
+[Speculative Speculative Decoding](https://arxiv.org/abs/2603.03251)
+en su versión greedy más sencilla, con una sola ronda de anticipación.
+
+1. El 1.5B propone hasta cuatro tokens. El 72B los verifica.
+2. Mientras espera, el 1.5B puede preparar la continuación si se aceptan
+   todos (`one`), o también si se aceptan 0, 1, 2 o 3 (`branches`).
+   En `serial` espera sin adelantar nada.
+3. Si la propuesta era `A B C D` y se aceptan dos, el 72B agrega una
+   corrección `X`. Solo sirve una rama preparada para `A B X`. Se adivina
+   `X` eligiendo la alternativa más probable a `C` según el 1.5B. Si se
+   aceptan todos, también hay que acertar el token extra que agrega el 72B.
+4. Si hay coincidencia exacta, la siguiente tanda ya tiene candidatos.
+   Si falla, el 1.5B los genera desde el prefijo confirmado. El 72B
+   siempre verifica los candidatos antes de emitirlos.
+
+El 1.5B recorre las ramas de mayor a menor prefijo reutilizando una sola
+caché KV. Devuelve todas juntas. Si la verificación termina antes, la
+coordinadora espera esa respuesta. `ready_hits` cuenta aciertos que ya
+estaban disponibles al terminar la verificación y `hits` los usados,
+incluyendo los tardíos.
+
+```bash
+uv run --frozen python -u -m elastic.ssd --k 4 --repeats 3 --output .cluster/prueba.jsonl
+uv run --frozen python -m elastic.ssd_report .cluster/prueba.jsonl
+```
+
+Usá un archivo nuevo por corrida. Se rota el orden en cada repetición y
+se comparan los tokens de salida con el 72B sin drafter. En `events` cada
+intervalo guarda etapa, actividad, comienzo y fin en segundos de generación.
+Las etapas 0, 1 y 2 corresponden al 72B en orden de ejecución y la 3 al
+drafter. Los procesos remotos miden el tiempo de cálculo. Para ubicarlo
+en la línea de tiempo se reparte el resto de la ida y vuelta a partes
+iguales antes y después. Ese resto incluye SSH, copias y espera del proceso.
+La inactividad indica tiempo sin trabajo ni intercambio registrado para esa
+consulta. Una Mac puede estar ejecutando otras tareas en ese intervalo.
+
 ## Sumar otra Mac
 
 1. Conectá las Macs a la misma red y mantenelas despiertas. En la otra Mac,

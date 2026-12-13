@@ -3,6 +3,7 @@ import tempfile
 import unittest
 from contextlib import ExitStack
 from pathlib import Path
+from unittest.mock import Mock
 
 import mlx.core as mx
 import mlx.nn as nn
@@ -11,6 +12,7 @@ from mlx.utils import tree_flatten
 from elastic.__main__ import reference
 from elastic.ab import summarize
 from elastic.ab_report import aggregate
+from elastic.ahead import prepare_branches
 from elastic.checkpoint import prepare
 from elastic.cluster import worker
 from elastic.model import ARCH, loaded_stage
@@ -18,6 +20,24 @@ from elastic.speculative import Dedicated, Pipeline, decode, verify
 
 
 class VerifyTests(unittest.TestCase):
+    def test_lookahead_keys_use_correction_or_bonus(self):
+        model = Mock()
+        stage = Mock()
+        model.stages = [stage]
+        stage.forward.return_value = mx.zeros((1, 3, 8))
+        # If the proposal [1, 2] was wrong after 0 or 1 matches, the best
+        # alternative is 3 or 0 respectively. Full acceptance predicts 1.
+        stage.logits.return_value = mx.array([[0., 5., 1., 4.],
+                                              [4., 0., 5., 1.],
+                                              [2., 5., 0., 1.]])
+        model.propose.return_value = [3, 3]
+        result = prepare_branches(model, [2], 9, [1, 2], 2, set(), "branches", 10)
+        self.assertEqual([r[0] for r in result], [[1, 2, 1], [1, 0], [3]])
+        self.assertEqual([c.args[1] for c in model.propose.call_args_list], [12, 11, 10])
+        self.assertEqual(prepare_branches(model, [2], 9, [1, 2], 2, set(), "one", 10),
+                         result[:1])
+        self.assertEqual(prepare_branches(model, [2], 9, [1, 2], 2, {3}, "branches", 3), [])
+
     def test_matched_report(self):
         row = dict(mode="A", target="qwen72", draft=None, k=0, match=True,
                    same_across_modes=True, ids=[1, 2, 3], prompt_hash="a", prompt="suma",
@@ -100,7 +120,26 @@ class VerifyTests(unittest.TestCase):
                     self.assertTrue(all(s["proposed"] == s["accepted"] for s in result["steps"]))
                 if draft is split:
                     self.assertTrue(any(s["accepted"] < s["proposed"] for s in result["steps"]))
+            mismatched = Dedicated(stack.enter_context(worker(
+                "local", parts(other, 1)[0], 0, 128, True, "draft")))
+            for mode in ("one", "branches"):
+                for drafter in (dedicated, mismatched):
+                    row = decode(target, drafter, prompt, set(), 14, 4, mode=mode, trace=True)
+                    self.assertEqual(row["ids"], truth)
+                    self.assertTrue(any(kind == "ahead" for _, kind, *_ in row["events"]))
+                    self.assertTrue(all(0 <= a <= b <= row["decode_s"]
+                                        for _, _, a, b in row["events"]))
+                    if drafter is dedicated:
+                        self.assertTrue(row["steps"][1]["hit"])
+                    else:
+                        self.assertTrue(any(not s["hit"] for s in row["steps"][1:]))
+                    for limit in (1, 2, 3, 6, 7, 11):
+                        self.assertEqual(decode(target, drafter, prompt[:3], set(), limit,
+                                                4, mode=mode)["ids"],
+                                         reference(path, prompt[:3], limit, set()))
             eos = {truth[3]}
+            self.assertEqual(decode(target, dedicated, prompt, eos, 14, 4, mode="branches")["ids"],
+                             truth[:truth.index(truth[3])+1])
             self.assertEqual(decode(target, dedicated, prompt, eos, 14, 4)["ids"],
                              truth[:truth.index(truth[3])+1])
             self.assertEqual(decode(target, split, prompt, set(), 1, 4)["ids"], truth[:1])

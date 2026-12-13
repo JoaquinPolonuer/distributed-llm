@@ -146,6 +146,9 @@ class Stage:
         return self.predict_block(hidden[:, -1:, :])[0]
 
     def predict_block(self, hidden):
+        return mx.argmax(self.logits(hidden), axis=-1).tolist()
+
+    def logits(self, hidden):
         x = self.net.norm(hidden)
         if self.args.tie_word_embeddings:
             logits = self.net.embed_tokens.as_linear(x)
@@ -153,7 +156,7 @@ class Stage:
             logits = self.net.lm_head(x)
         if self.gemma and self.args.final_logit_softcapping:
             logits = gemma4_text.logit_softcap(self.args.final_logit_softcapping, logits)
-        return mx.argmax(logits[0], axis=-1).tolist()
+        return logits[0]
 
     def rewind(self, position):
         """Discard any uncommitted suffix before consuming the next input."""

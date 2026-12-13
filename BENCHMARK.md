@@ -128,3 +128,42 @@ reparto de las capas del 72B también influyen.
 
 Para repetir la prueba y generar el resumen, ver
 [decodificación especulativa](README.md#decodificación-especulativa-con-qwen25).
+
+## Adelantar trabajo durante la verificación
+
+**La Mac dedicada acertó a tiempo 42 de las 60 tandas siguientes.** El 72B
+pasó menos tiempo esperando al drafter. La velocidad de generación acumulada
+mejoró un 5,4 %, aunque la mejora por consulta fue irregular.
+
+Usamos el reparto A, el 1.5B dedicado, K = 4 y los mismos dos prompts.
+Alternamos el orden de los tres métodos en tres repeticiones por prompt.
+Las 18 respuestas coincidieron token por token con los dos controles del
+72B solo. En cada método se aceptaron 174 de 249 propuestas. El acierto
+de una rama mide otra cosa, si la continuación correcta estaba lista
+cuando terminaba la verificación.
+
+| Método | Listas a tiempo | Espera de la Mac del drafter | Generación tok/s | Tiempo medio por consulta |
+|---|---:|---:|---:|---:|
+| En serie | 0/60 | 86,6 % | 3,90 | 17,85 s |
+| Una rama | 30/60 | 82,6 % | 3,86 | 18,72 s |
+| Hasta cinco ramas | 42/60 | 66,7 % | 4,11 | 19,49 s |
+
+De los 42 aciertos, 30 anticiparon que se aceptarían los cuatro tokens.
+Las otras 12 ramas acertaron la corrección después de aceptar cero, dos
+o tres tokens. Ninguna de las 42 llegó tarde. El tiempo acumulado que
+la generación tuvo que esperar al drafter bajó de 8,04 a 2,95 s. La
+verificación acumulada del 72B pasó de 51,89 a 53,92 s.
+
+Se conservaron todas las mediciones. El tiempo previo a la generación
+posterior al primer token varió entre 4 y 28 s. Incluye el procesamiento
+del prompt en ambos modelos y ocurre antes de adelantar trabajo.
+La variante de cinco ramas superó a la serie en velocidad de generación
+en dos de seis comparaciones individuales. Con esta variación y dos prompts
+todavía no se puede afirmar que acelere una consulta típica.
+
+![Actividad de las cuatro Macs en la primera repetición de Python](benchmarks/ssd-python.svg)
+
+En el gráfico, la última fila de cada grupo muestra el trabajo del 1.5B.
+La espera es la fracción de la generación sin actividad ni comunicación
+registradas para esa consulta. No se midió el porcentaje de uso físico
+de la GPU. [Cómo repetir la medición](README.md#adelantar-la-próxima-tanda-en-la-mac-dedicada).

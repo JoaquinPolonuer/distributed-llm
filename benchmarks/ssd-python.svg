@@ -1,0 +1,475 @@
+<?xml version='1.0' encoding='utf-8'?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1190 820" role="img">
+  <title>Actividad por Mac durante la generación de código Python</title>
+  <desc>Primera repetición. El 72B usa las tres primeras Macs. La cuarta propone tokens en serie, adelanta una continuación o prueba hasta cinco continuaciones.</desc>
+  <rect x="0" y="0" width="1190" height="820" fill="#ffffff" />
+  <text x="34" y="42" fill="#182b43" text-anchor="start" font-family="-apple-system,BlinkMacSystemFont,Arial,sans-serif" font-size="28" font-weight="650">Trabajo y espera en cuatro Macs</text>
+  <text x="1155" y="40" fill="#53657a" text-anchor="end" font-family="-apple-system,BlinkMacSystemFont,Arial,sans-serif" font-size="15" font-weight="600">PYTHON   /   REPETICIÓN 1   /   K = 4</text>
+  <rect x="35" y="72" width="16" height="16" fill="#495ccc" />
+  <text x="59" y="86" fill="#182b43" text-anchor="start" font-family="-apple-system,BlinkMacSystemFont,Arial,sans-serif" font-size="16" font-weight="400">72B · Verificación</text>
+  <rect x="250" y="72" width="16" height="16" fill="#0c8679" />
+  <text x="274" y="86" fill="#182b43" text-anchor="start" font-family="-apple-system,BlinkMacSystemFont,Arial,sans-serif" font-size="16" font-weight="400">1.5B · Propuesta</text>
+  <rect x="465" y="72" width="16" height="16" fill="#b15614" />
+  <text x="489" y="86" fill="#182b43" text-anchor="start" font-family="-apple-system,BlinkMacSystemFont,Arial,sans-serif" font-size="16" font-weight="400">1.5B · Trabajo adelantado</text>
+  <rect x="755" y="72" width="16" height="16" fill="#9ba9bc" />
+  <text x="779" y="86" fill="#182b43" text-anchor="start" font-family="-apple-system,BlinkMacSystemFont,Arial,sans-serif" font-size="16" font-weight="400">Comunicación y copias</text>
+  <rect x="1035" y="72" width="16" height="16" fill="#e7edf3" />
+  <text x="1059" y="86" fill="#182b43" text-anchor="start" font-family="-apple-system,BlinkMacSystemFont,Arial,sans-serif" font-size="16" font-weight="400">Espera</text>
+  <text x="34" y="133" fill="#182b43" text-anchor="start" font-family="-apple-system,BlinkMacSystemFont,Arial,sans-serif" font-size="20" font-weight="600">En serie</text>
+  <text x="1155" y="133" fill="#182b43" text-anchor="end" font-family="-apple-system,BlinkMacSystemFont,Arial,sans-serif" font-size="17" font-weight="500">8,30 s    ·    4,82 tok/s</text>
+  <text x="180.0" y="162" fill="#53657a" text-anchor="middle" font-family="-apple-system,BlinkMacSystemFont,Arial,sans-serif" font-size="13" font-weight="400">0 s</text>
+  <rect x="180.0" y="169" width="1" height="122" fill="#e5ebf1" />
+  <text x="276.111" y="162" fill="#53657a" text-anchor="middle" font-family="-apple-system,BlinkMacSystemFont,Arial,sans-serif" font-size="13" font-weight="400">1 s</text>
+  <rect x="276.111" y="169" width="1" height="122" fill="#e5ebf1" />
+  <text x="372.222" y="162" fill="#53657a" text-anchor="middle" font-family="-apple-system,BlinkMacSystemFont,Arial,sans-serif" font-size="13" font-weight="400">2 s</text>
+  <rect x="372.222" y="169" width="1" height="122" fill="#e5ebf1" />
+  <text x="468.333" y="162" fill="#53657a" text-anchor="middle" font-family="-apple-system,BlinkMacSystemFont,Arial,sans-serif" font-size="13" font-weight="400">3 s</text>
+  <rect x="468.333" y="169" width="1" height="122" fill="#e5ebf1" />
+  <text x="564.444" y="162" fill="#53657a" text-anchor="middle" font-family="-apple-system,BlinkMacSystemFont,Arial,sans-serif" font-size="13" font-weight="400">4 s</text>
+  <rect x="564.444" y="169" width="1" height="122" fill="#e5ebf1" />
+  <text x="660.556" y="162" fill="#53657a" text-anchor="middle" font-family="-apple-system,BlinkMacSystemFont,Arial,sans-serif" font-size="13" font-weight="400">5 s</text>
+  <rect x="660.556" y="169" width="1" height="122" fill="#e5ebf1" />
+  <text x="756.667" y="162" fill="#53657a" text-anchor="middle" font-family="-apple-system,BlinkMacSystemFont,Arial,sans-serif" font-size="13" font-weight="400">6 s</text>
+  <rect x="756.667" y="169" width="1" height="122" fill="#e5ebf1" />
+  <text x="852.778" y="162" fill="#53657a" text-anchor="middle" font-family="-apple-system,BlinkMacSystemFont,Arial,sans-serif" font-size="13" font-weight="400">7 s</text>
+  <rect x="852.778" y="169" width="1" height="122" fill="#e5ebf1" />
+  <text x="948.889" y="162" fill="#53657a" text-anchor="middle" font-family="-apple-system,BlinkMacSystemFont,Arial,sans-serif" font-size="13" font-weight="400">8 s</text>
+  <rect x="948.889" y="169" width="1" height="122" fill="#e5ebf1" />
+  <text x="1045.0" y="162" fill="#53657a" text-anchor="middle" font-family="-apple-system,BlinkMacSystemFont,Arial,sans-serif" font-size="13" font-weight="400">9 s</text>
+  <rect x="1045.0" y="169" width="1" height="122" fill="#e5ebf1" />
+  <text x="1155" y="162" fill="#53657a" text-anchor="end" font-family="-apple-system,BlinkMacSystemFont,Arial,sans-serif" font-size="14" font-weight="500">Espera</text>
+  <text x="34" y="190" fill="#182b43" text-anchor="start" font-family="-apple-system,BlinkMacSystemFont,Arial,sans-serif" font-size="16" font-weight="400">Mac 1 · M2 Pro</text>
+  <rect x="180" y="174" width="798.005" height="21" fill="#e7edf3" />
+  <rect x="190.918" y="174" width="41.293" height="21" fill="#495ccc" />
+  <rect x="293.573" y="174" width="1.665" height="21" fill="#495ccc" />
+  <rect x="309.252" y="174" width="11.168" height="21" fill="#495ccc" />
+  <rect x="355.669" y="174" width="6.813" height="21" fill="#495ccc" />
+  <rect x="378.046" y="174" width="16.363" height="21" fill="#495ccc" />
+  <rect x="433.457" y="174" width="1.203" height="21" fill="#495ccc" />
+  <rect x="456.869" y="174" width="11.554" height="21" fill="#495ccc" />
+  <rect x="512.179" y="174" width="18.577" height="21" fill="#495ccc" />
+  <rect x="546.254" y="174" width="11.504" height="21" fill="#495ccc" />
+  <rect x="596.654" y="174" width="26.151" height="21" fill="#495ccc" />
+  <rect x="633.75" y="174" width="10.495" height="21" fill="#495ccc" />
+  <rect x="679.357" y="174" width="62.435" height="21" fill="#495ccc" />
+  <rect x="752.2" y="174" width="19.424" height="21" fill="#495ccc" />
+  <rect x="807.717" y="174" width="1.051" height="21" fill="#495ccc" />
+  <rect x="820.808" y="174" width="10.061" height="21" fill="#495ccc" />
+  <rect x="859.693" y="174" width="1.198" height="21" fill="#495ccc" />
+  <rect x="870.565" y="174" width="10.705" height="21" fill="#495ccc" />
+  <rect x="913.179" y="174" width="1.216" height="21" fill="#495ccc" />
+  <rect x="926.862" y="174" width="11.11" height="21" fill="#495ccc" />
+  <rect x="976.746" y="174" width="1.252" height="21" fill="#495ccc" />
+  <text x="1155" y="190" fill="#182b43" text-anchor="end" font-family="-apple-system,BlinkMacSystemFont,Arial,sans-serif" font-size="16" font-weight="500">65,5 %</text>
+  <text x="34" y="221" fill="#182b43" text-anchor="start" font-family="-apple-system,BlinkMacSystemFont,Arial,sans-serif" font-size="16" font-weight="400">Mac 2 · M4 Pro</text>
+  <rect x="180" y="205" width="798.005" height="21" fill="#e7edf3" />
+  <rect x="232.211" y="205" width="6.734" height="21" fill="#9ba9bc" />
+  <rect x="238.946" y="205" width="12.87" height="21" fill="#495ccc" />
+  <rect x="251.816" y="205" width="6.734" height="21" fill="#9ba9bc" />
+  <rect x="320.421" y="205" width="5.83" height="21" fill="#9ba9bc" />
+  <rect x="326.251" y="205" width="12.101" height="21" fill="#495ccc" />
+  <rect x="338.352" y="205" width="5.83" height="21" fill="#9ba9bc" />
+  <rect x="394.41" y="205" width="5.982" height="21" fill="#9ba9bc" />
+  <rect x="400.393" y="205" width="12.089" height="21" fill="#495ccc" />
+  <rect x="412.481" y="205" width="5.982" height="21" fill="#9ba9bc" />
+  <rect x="468.424" y="205" width="1.599" height="21" fill="#9ba9bc" />
+  <rect x="470.023" y="205" width="12.072" height="21" fill="#495ccc" />
+  <rect x="482.095" y="205" width="1.599" height="21" fill="#9ba9bc" />
+  <rect x="557.759" y="205" width="1.67" height="21" fill="#9ba9bc" />
+  <rect x="559.429" y="205" width="13.721" height="21" fill="#495ccc" />
+  <rect x="573.15" y="205" width="1.67" height="21" fill="#9ba9bc" />
+  <rect x="644.245" y="205" width="4.052" height="21" fill="#9ba9bc" />
+  <rect x="648.297" y="205" width="12.253" height="21" fill="#495ccc" />
+  <rect x="660.55" y="205" width="4.052" height="21" fill="#9ba9bc" />
+  <rect x="771.625" y="205" width="1.388" height="21" fill="#9ba9bc" />
+  <rect x="773.013" y="205" width="12.69" height="21" fill="#495ccc" />
+  <rect x="785.703" y="205" width="1.388" height="21" fill="#9ba9bc" />
+  <rect x="830.87" y="205" width="2.256" height="21" fill="#9ba9bc" />
+  <rect x="833.126" y="205" width="12.095" height="21" fill="#495ccc" />
+  <rect x="845.221" y="205" width="2.256" height="21" fill="#9ba9bc" />
+  <rect x="881.271" y="205" width="2.289" height="21" fill="#9ba9bc" />
+  <rect x="883.56" y="205" width="12.066" height="21" fill="#495ccc" />
+  <rect x="895.625" y="205" width="2.289" height="21" fill="#9ba9bc" />
+  <rect x="937.973" y="205" width="5.423" height="21" fill="#9ba9bc" />
+  <rect x="943.396" y="205" width="10.481" height="21" fill="#495ccc" />
+  <rect x="953.877" y="205" width="5.423" height="21" fill="#9ba9bc" />
+  <text x="1155" y="221" fill="#182b43" text-anchor="end" font-family="-apple-system,BlinkMacSystemFont,Arial,sans-serif" font-size="16" font-weight="500">75,3 %</text>
+  <text x="34" y="252" fill="#182b43" text-anchor="start" font-family="-apple-system,BlinkMacSystemFont,Arial,sans-serif" font-size="16" font-weight="400">Mac 3 · M4 Pro</text>
+  <rect x="180" y="236" width="798.005" height="21" fill="#e7edf3" />
+  <rect x="258.553" y="236" width="1.331" height="21" fill="#9ba9bc" />
+  <rect x="259.884" y="236" width="32.356" height="21" fill="#495ccc" />
+  <rect x="292.24" y="236" width="1.331" height="21" fill="#9ba9bc" />
+  <rect x="344.186" y="236" width="1.087" height="21" fill="#9ba9bc" />
+  <rect x="345.273" y="236" width="9.304" height="21" fill="#495ccc" />
+  <rect x="354.577" y="236" width="1.087" height="21" fill="#9ba9bc" />
+  <rect x="418.466" y="236" width="2.721" height="21" fill="#9ba9bc" />
+  <rect x="421.186" y="236" width="9.547" height="21" fill="#495ccc" />
+  <rect x="430.734" y="236" width="2.721" height="21" fill="#9ba9bc" />
+  <rect x="483.698" y="236" width="9.514" height="21" fill="#9ba9bc" />
+  <rect x="493.212" y="236" width="9.448" height="21" fill="#495ccc" />
+  <rect x="502.661" y="236" width="9.514" height="21" fill="#9ba9bc" />
+  <rect x="574.822" y="236" width="6.212" height="21" fill="#9ba9bc" />
+  <rect x="581.034" y="236" width="9.406" height="21" fill="#495ccc" />
+  <rect x="590.44" y="236" width="6.212" height="21" fill="#9ba9bc" />
+  <rect x="664.604" y="236" width="2.609" height="21" fill="#9ba9bc" />
+  <rect x="667.213" y="236" width="9.532" height="21" fill="#495ccc" />
+  <rect x="676.745" y="236" width="2.609" height="21" fill="#9ba9bc" />
+  <rect x="787.093" y="236" width="5.232" height="21" fill="#9ba9bc" />
+  <rect x="792.324" y="236" width="10.16" height="21" fill="#495ccc" />
+  <rect x="802.484" y="236" width="5.232" height="21" fill="#9ba9bc" />
+  <rect x="847.478" y="236" width="1.211" height="21" fill="#9ba9bc" />
+  <rect x="848.689" y="236" width="9.789" height="21" fill="#495ccc" />
+  <rect x="858.478" y="236" width="1.211" height="21" fill="#9ba9bc" />
+  <rect x="897.917" y="236" width="2.757" height="21" fill="#9ba9bc" />
+  <rect x="900.674" y="236" width="9.745" height="21" fill="#495ccc" />
+  <rect x="910.418" y="236" width="2.757" height="21" fill="#9ba9bc" />
+  <rect x="959.302" y="236" width="4.191" height="21" fill="#9ba9bc" />
+  <rect x="963.494" y="236" width="9.058" height="21" fill="#495ccc" />
+  <rect x="972.552" y="236" width="4.191" height="21" fill="#9ba9bc" />
+  <text x="1155" y="252" fill="#182b43" text-anchor="end" font-family="-apple-system,BlinkMacSystemFont,Arial,sans-serif" font-size="16" font-weight="500">75,9 %</text>
+  <text x="34" y="283" fill="#182b43" text-anchor="start" font-family="-apple-system,BlinkMacSystemFont,Arial,sans-serif" font-size="16" font-weight="400">Mac 4 · M5</text>
+  <rect x="180" y="267" width="798.005" height="21" fill="#e7edf3" />
+  <rect x="180.017" y="267" width="3.218" height="21" fill="#9ba9bc" />
+  <rect x="183.235" y="267" width="4.306" height="21" fill="#0c8679" />
+  <rect x="187.541" y="267" width="3.218" height="21" fill="#9ba9bc" />
+  <rect x="295.244" y="267" width="4.48" height="21" fill="#9ba9bc" />
+  <rect x="299.724" y="267" width="5.037" height="21" fill="#0c8679" />
+  <rect x="304.761" y="267" width="4.48" height="21" fill="#9ba9bc" />
+  <rect x="362.484" y="267" width="5.288" height="21" fill="#9ba9bc" />
+  <rect x="367.772" y="267" width="4.936" height="21" fill="#0c8679" />
+  <rect x="372.708" y="267" width="5.288" height="21" fill="#9ba9bc" />
+  <rect x="434.665" y="267" width="8.677" height="21" fill="#9ba9bc" />
+  <rect x="443.342" y="267" width="4.844" height="21" fill="#0c8679" />
+  <rect x="448.186" y="267" width="8.677" height="21" fill="#9ba9bc" />
+  <rect x="530.76" y="267" width="4.814" height="21" fill="#9ba9bc" />
+  <rect x="535.574" y="267" width="5.864" height="21" fill="#0c8679" />
+  <rect x="541.438" y="267" width="4.814" height="21" fill="#9ba9bc" />
+  <rect x="622.807" y="267" width="3.054" height="21" fill="#9ba9bc" />
+  <rect x="625.861" y="267" width="4.833" height="21" fill="#0c8679" />
+  <rect x="630.694" y="267" width="3.054" height="21" fill="#9ba9bc" />
+  <rect x="741.798" y="267" width="2.734" height="21" fill="#9ba9bc" />
+  <rect x="744.532" y="267" width="4.932" height="21" fill="#0c8679" />
+  <rect x="749.464" y="267" width="2.734" height="21" fill="#9ba9bc" />
+  <rect x="808.77" y="267" width="3.59" height="21" fill="#9ba9bc" />
+  <rect x="812.36" y="267" width="4.854" height="21" fill="#0c8679" />
+  <rect x="817.214" y="267" width="3.59" height="21" fill="#9ba9bc" />
+  <rect x="860.892" y="267" width="2.146" height="21" fill="#9ba9bc" />
+  <rect x="863.038" y="267" width="5.374" height="21" fill="#0c8679" />
+  <rect x="868.413" y="267" width="2.146" height="21" fill="#9ba9bc" />
+  <rect x="914.398" y="267" width="4.914" height="21" fill="#9ba9bc" />
+  <rect x="919.312" y="267" width="2.632" height="21" fill="#0c8679" />
+  <rect x="921.944" y="267" width="4.914" height="21" fill="#9ba9bc" />
+  <text x="1155" y="283" fill="#182b43" text-anchor="end" font-family="-apple-system,BlinkMacSystemFont,Arial,sans-serif" font-size="16" font-weight="500">83,3 %</text>
+  <rect x="34" y="318" width="1121" height="1" fill="#d7e0ea" />
+  <text x="34" y="351" fill="#182b43" text-anchor="start" font-family="-apple-system,BlinkMacSystemFont,Arial,sans-serif" font-size="20" font-weight="600">Una rama</text>
+  <text x="1155" y="351" fill="#182b43" text-anchor="end" font-family="-apple-system,BlinkMacSystemFont,Arial,sans-serif" font-size="17" font-weight="500">7,08 s    ·    5,65 tok/s    ·    6/9 listas a tiempo</text>
+  <text x="180.0" y="380" fill="#53657a" text-anchor="middle" font-family="-apple-system,BlinkMacSystemFont,Arial,sans-serif" font-size="13" font-weight="400">0 s</text>
+  <rect x="180.0" y="387" width="1" height="122" fill="#e5ebf1" />
+  <text x="276.111" y="380" fill="#53657a" text-anchor="middle" font-family="-apple-system,BlinkMacSystemFont,Arial,sans-serif" font-size="13" font-weight="400">1 s</text>
+  <rect x="276.111" y="387" width="1" height="122" fill="#e5ebf1" />
+  <text x="372.222" y="380" fill="#53657a" text-anchor="middle" font-family="-apple-system,BlinkMacSystemFont,Arial,sans-serif" font-size="13" font-weight="400">2 s</text>
+  <rect x="372.222" y="387" width="1" height="122" fill="#e5ebf1" />
+  <text x="468.333" y="380" fill="#53657a" text-anchor="middle" font-family="-apple-system,BlinkMacSystemFont,Arial,sans-serif" font-size="13" font-weight="400">3 s</text>
+  <rect x="468.333" y="387" width="1" height="122" fill="#e5ebf1" />
+  <text x="564.444" y="380" fill="#53657a" text-anchor="middle" font-family="-apple-system,BlinkMacSystemFont,Arial,sans-serif" font-size="13" font-weight="400">4 s</text>
+  <rect x="564.444" y="387" width="1" height="122" fill="#e5ebf1" />
+  <text x="660.556" y="380" fill="#53657a" text-anchor="middle" font-family="-apple-system,BlinkMacSystemFont,Arial,sans-serif" font-size="13" font-weight="400">5 s</text>
+  <rect x="660.556" y="387" width="1" height="122" fill="#e5ebf1" />
+  <text x="756.667" y="380" fill="#53657a" text-anchor="middle" font-family="-apple-system,BlinkMacSystemFont,Arial,sans-serif" font-size="13" font-weight="400">6 s</text>
+  <rect x="756.667" y="387" width="1" height="122" fill="#e5ebf1" />
+  <text x="852.778" y="380" fill="#53657a" text-anchor="middle" font-family="-apple-system,BlinkMacSystemFont,Arial,sans-serif" font-size="13" font-weight="400">7 s</text>
+  <rect x="852.778" y="387" width="1" height="122" fill="#e5ebf1" />
+  <text x="948.889" y="380" fill="#53657a" text-anchor="middle" font-family="-apple-system,BlinkMacSystemFont,Arial,sans-serif" font-size="13" font-weight="400">8 s</text>
+  <rect x="948.889" y="387" width="1" height="122" fill="#e5ebf1" />
+  <text x="1045.0" y="380" fill="#53657a" text-anchor="middle" font-family="-apple-system,BlinkMacSystemFont,Arial,sans-serif" font-size="13" font-weight="400">9 s</text>
+  <rect x="1045.0" y="387" width="1" height="122" fill="#e5ebf1" />
+  <text x="1155" y="380" fill="#53657a" text-anchor="end" font-family="-apple-system,BlinkMacSystemFont,Arial,sans-serif" font-size="14" font-weight="500">Espera</text>
+  <text x="34" y="408" fill="#182b43" text-anchor="start" font-family="-apple-system,BlinkMacSystemFont,Arial,sans-serif" font-size="16" font-weight="400">Mac 1 · M2 Pro</text>
+  <rect x="180" y="392" width="680.552" height="21" fill="#e7edf3" />
+  <rect x="191.168" y="392" width="25.175" height="21" fill="#495ccc" />
+  <rect x="258.049" y="392" width="7.274" height="21" fill="#495ccc" />
+  <rect x="265.336" y="392" width="9.871" height="21" fill="#495ccc" />
+  <rect x="307.005" y="392" width="1.065" height="21" fill="#495ccc" />
+  <rect x="313.271" y="392" width="9.536" height="21" fill="#495ccc" />
+  <rect x="357.945" y="392" width="1.366" height="21" fill="#495ccc" />
+  <rect x="364.891" y="392" width="10.726" height="21" fill="#495ccc" />
+  <rect x="405.975" y="392" width="0.98" height="21" fill="#495ccc" />
+  <rect x="406.97" y="392" width="9.358" height="21" fill="#495ccc" />
+  <rect x="456.888" y="392" width="49.876" height="21" fill="#495ccc" />
+  <rect x="506.781" y="392" width="9.794" height="21" fill="#495ccc" />
+  <rect x="557.793" y="392" width="1.221" height="21" fill="#495ccc" />
+  <rect x="559.03" y="392" width="10.1" height="21" fill="#495ccc" />
+  <rect x="613.643" y="392" width="1.336" height="21" fill="#495ccc" />
+  <rect x="627.124" y="392" width="90.948" height="21" fill="#495ccc" />
+  <rect x="762.401" y="392" width="0.974" height="21" fill="#495ccc" />
+  <rect x="763.418" y="392" width="9.414" height="21" fill="#495ccc" />
+  <rect x="810.508" y="392" width="1.94" height="21" fill="#495ccc" />
+  <rect x="812.528" y="392" width="10.817" height="21" fill="#495ccc" />
+  <rect x="857.861" y="392" width="2.68" height="21" fill="#495ccc" />
+  <text x="1155" y="408" fill="#182b43" text-anchor="end" font-family="-apple-system,BlinkMacSystemFont,Arial,sans-serif" font-size="16" font-weight="500">61,1 %</text>
+  <text x="34" y="439" fill="#182b43" text-anchor="start" font-family="-apple-system,BlinkMacSystemFont,Arial,sans-serif" font-size="16" font-weight="400">Mac 2 · M4 Pro</text>
+  <rect x="180" y="423" width="680.552" height="21" fill="#e7edf3" />
+  <rect x="216.344" y="423" width="6.866" height="21" fill="#9ba9bc" />
+  <rect x="223.21" y="423" width="12.584" height="21" fill="#495ccc" />
+  <rect x="235.794" y="423" width="6.866" height="21" fill="#9ba9bc" />
+  <rect x="275.208" y="423" width="3.745" height="21" fill="#9ba9bc" />
+  <rect x="278.953" y="423" width="11.939" height="21" fill="#495ccc" />
+  <rect x="290.892" y="423" width="3.745" height="21" fill="#9ba9bc" />
+  <rect x="322.808" y="423" width="4.54" height="21" fill="#9ba9bc" />
+  <rect x="327.348" y="423" width="12.295" height="21" fill="#495ccc" />
+  <rect x="339.643" y="423" width="4.54" height="21" fill="#9ba9bc" />
+  <rect x="375.617" y="423" width="3.286" height="21" fill="#9ba9bc" />
+  <rect x="378.903" y="423" width="12.012" height="21" fill="#495ccc" />
+  <rect x="390.914" y="423" width="3.286" height="21" fill="#9ba9bc" />
+  <rect x="416.328" y="423" width="1.771" height="21" fill="#9ba9bc" />
+  <rect x="418.1" y="423" width="12.05" height="21" fill="#495ccc" />
+  <rect x="430.149" y="423" width="1.771" height="21" fill="#9ba9bc" />
+  <rect x="516.576" y="423" width="2.942" height="21" fill="#9ba9bc" />
+  <rect x="519.518" y="423" width="12.278" height="21" fill="#495ccc" />
+  <rect x="531.796" y="423" width="2.942" height="21" fill="#9ba9bc" />
+  <rect x="569.131" y="423" width="1.751" height="21" fill="#9ba9bc" />
+  <rect x="570.883" y="423" width="12.379" height="21" fill="#495ccc" />
+  <rect x="583.262" y="423" width="1.751" height="21" fill="#9ba9bc" />
+  <rect x="718.111" y="423" width="2.757" height="21" fill="#9ba9bc" />
+  <rect x="720.868" y="423" width="12.943" height="21" fill="#495ccc" />
+  <rect x="733.811" y="423" width="2.757" height="21" fill="#9ba9bc" />
+  <rect x="772.832" y="423" width="5.61" height="21" fill="#9ba9bc" />
+  <rect x="778.442" y="423" width="11.939" height="21" fill="#495ccc" />
+  <rect x="790.381" y="423" width="5.61" height="21" fill="#9ba9bc" />
+  <rect x="823.346" y="423" width="1.116" height="21" fill="#9ba9bc" />
+  <rect x="824.462" y="423" width="10.757" height="21" fill="#495ccc" />
+  <rect x="835.219" y="423" width="1.116" height="21" fill="#9ba9bc" />
+  <text x="1155" y="439" fill="#182b43" text-anchor="end" font-family="-apple-system,BlinkMacSystemFont,Arial,sans-serif" font-size="16" font-weight="500">72,1 %</text>
+  <text x="34" y="470" fill="#182b43" text-anchor="start" font-family="-apple-system,BlinkMacSystemFont,Arial,sans-serif" font-size="16" font-weight="400">Mac 3 · M4 Pro</text>
+  <rect x="180" y="454" width="680.552" height="21" fill="#e7edf3" />
+  <rect x="242.662" y="454" width="2.408" height="21" fill="#9ba9bc" />
+  <rect x="245.07" y="454" width="10.57" height="21" fill="#495ccc" />
+  <rect x="255.64" y="454" width="2.408" height="21" fill="#9ba9bc" />
+  <rect x="294.638" y="454" width="1.456" height="21" fill="#9ba9bc" />
+  <rect x="296.094" y="454" width="9.454" height="21" fill="#495ccc" />
+  <rect x="305.548" y="454" width="1.456" height="21" fill="#9ba9bc" />
+  <rect x="344.187" y="454" width="1.954" height="21" fill="#9ba9bc" />
+  <rect x="346.14" y="454" width="9.849" height="21" fill="#495ccc" />
+  <rect x="355.989" y="454" width="1.954" height="21" fill="#9ba9bc" />
+  <rect x="394.201" y="454" width="0.972" height="21" fill="#9ba9bc" />
+  <rect x="395.174" y="454" width="9.828" height="21" fill="#495ccc" />
+  <rect x="405.001" y="454" width="0.972" height="21" fill="#9ba9bc" />
+  <rect x="431.923" y="454" width="7.719" height="21" fill="#9ba9bc" />
+  <rect x="439.643" y="454" width="9.525" height="21" fill="#495ccc" />
+  <rect x="449.167" y="454" width="7.719" height="21" fill="#9ba9bc" />
+  <rect x="534.739" y="454" width="6.593" height="21" fill="#9ba9bc" />
+  <rect x="541.332" y="454" width="9.865" height="21" fill="#495ccc" />
+  <rect x="551.197" y="454" width="6.593" height="21" fill="#9ba9bc" />
+  <rect x="585.016" y="454" width="9.561" height="21" fill="#9ba9bc" />
+  <rect x="594.577" y="454" width="9.502" height="21" fill="#495ccc" />
+  <rect x="604.079" y="454" width="9.561" height="21" fill="#9ba9bc" />
+  <rect x="736.57" y="454" width="7.56" height="21" fill="#9ba9bc" />
+  <rect x="744.13" y="454" width="10.711" height="21" fill="#495ccc" />
+  <rect x="754.84" y="454" width="7.56" height="21" fill="#9ba9bc" />
+  <rect x="795.997" y="454" width="2.441" height="21" fill="#9ba9bc" />
+  <rect x="798.438" y="454" width="9.626" height="21" fill="#495ccc" />
+  <rect x="808.064" y="454" width="2.441" height="21" fill="#9ba9bc" />
+  <rect x="836.338" y="454" width="6.399" height="21" fill="#9ba9bc" />
+  <rect x="842.737" y="454" width="8.718" height="21" fill="#495ccc" />
+  <rect x="851.454" y="454" width="6.399" height="21" fill="#9ba9bc" />
+  <text x="1155" y="470" fill="#182b43" text-anchor="end" font-family="-apple-system,BlinkMacSystemFont,Arial,sans-serif" font-size="16" font-weight="500">71,8 %</text>
+  <text x="34" y="501" fill="#182b43" text-anchor="start" font-family="-apple-system,BlinkMacSystemFont,Arial,sans-serif" font-size="16" font-weight="400">Mac 4 · M5</text>
+  <rect x="180" y="485" width="680.552" height="21" fill="#e7edf3" />
+  <rect x="180.001" y="485" width="3.378" height="21" fill="#9ba9bc" />
+  <rect x="183.379" y="485" width="4.287" height="21" fill="#0c8679" />
+  <rect x="187.666" y="485" width="3.378" height="21" fill="#9ba9bc" />
+  <rect x="191.13" y="485" width="0.283" height="21" fill="#9ba9bc" />
+  <rect x="191.413" y="485" width="5.991" height="21" fill="#b15614" />
+  <rect x="197.404" y="485" width="0.283" height="21" fill="#9ba9bc" />
+  <rect x="265.452" y="485" width="1.304" height="21" fill="#9ba9bc" />
+  <rect x="266.757" y="485" width="3.237" height="21" fill="#b15614" />
+  <rect x="269.994" y="485" width="1.304" height="21" fill="#9ba9bc" />
+  <rect x="308.077" y="485" width="0.28" height="21" fill="#9ba9bc" />
+  <rect x="308.357" y="485" width="4.623" height="21" fill="#0c8679" />
+  <rect x="312.98" y="485" width="0.28" height="21" fill="#9ba9bc" />
+  <rect x="313.393" y="485" width="0.243" height="21" fill="#9ba9bc" />
+  <rect x="313.636" y="485" width="5.522" height="21" fill="#b15614" />
+  <rect x="319.158" y="485" width="0.243" height="21" fill="#9ba9bc" />
+  <rect x="359.322" y="485" width="0.284" height="21" fill="#9ba9bc" />
+  <rect x="359.605" y="485" width="4.965" height="21" fill="#0c8679" />
+  <rect x="364.57" y="485" width="0.284" height="21" fill="#9ba9bc" />
+  <rect x="365.357" y="485" width="0.23" height="21" fill="#9ba9bc" />
+  <rect x="365.587" y="485" width="8.077" height="21" fill="#b15614" />
+  <rect x="373.664" y="485" width="0.23" height="21" fill="#9ba9bc" />
+  <rect x="407.072" y="485" width="4.252" height="21" fill="#9ba9bc" />
+  <rect x="411.324" y="485" width="6.381" height="21" fill="#b15614" />
+  <rect x="417.705" y="485" width="4.252" height="21" fill="#9ba9bc" />
+  <rect x="506.892" y="485" width="3.526" height="21" fill="#9ba9bc" />
+  <rect x="510.418" y="485" width="6.615" height="21" fill="#b15614" />
+  <rect x="517.032" y="485" width="3.526" height="21" fill="#9ba9bc" />
+  <rect x="559.358" y="485" width="1.916" height="21" fill="#9ba9bc" />
+  <rect x="561.274" y="485" width="6.881" height="21" fill="#b15614" />
+  <rect x="568.155" y="485" width="1.916" height="21" fill="#9ba9bc" />
+  <rect x="614.982" y="485" width="3.61" height="21" fill="#9ba9bc" />
+  <rect x="618.592" y="485" width="4.918" height="21" fill="#0c8679" />
+  <rect x="623.51" y="485" width="3.61" height="21" fill="#9ba9bc" />
+  <rect x="627.213" y="485" width="0.261" height="21" fill="#9ba9bc" />
+  <rect x="627.473" y="485" width="5.56" height="21" fill="#b15614" />
+  <rect x="633.034" y="485" width="0.261" height="21" fill="#9ba9bc" />
+  <rect x="763.567" y="485" width="3.231" height="21" fill="#9ba9bc" />
+  <rect x="766.798" y="485" width="4.737" height="21" fill="#b15614" />
+  <rect x="771.535" y="485" width="3.231" height="21" fill="#9ba9bc" />
+  <rect x="812.714" y="485" width="3.189" height="21" fill="#9ba9bc" />
+  <rect x="815.903" y="485" width="1.72" height="21" fill="#b15614" />
+  <rect x="817.622" y="485" width="3.189" height="21" fill="#9ba9bc" />
+  <text x="1155" y="501" fill="#182b43" text-anchor="end" font-family="-apple-system,BlinkMacSystemFont,Arial,sans-serif" font-size="16" font-weight="500">81,6 %</text>
+  <rect x="34" y="536" width="1121" height="1" fill="#d7e0ea" />
+  <text x="34" y="569" fill="#182b43" text-anchor="start" font-family="-apple-system,BlinkMacSystemFont,Arial,sans-serif" font-size="20" font-weight="600">Hasta cinco ramas</text>
+  <text x="1155" y="569" fill="#182b43" text-anchor="end" font-family="-apple-system,BlinkMacSystemFont,Arial,sans-serif" font-size="17" font-weight="500">8,56 s    ·    4,67 tok/s    ·    8/9 listas a tiempo</text>
+  <text x="180.0" y="598" fill="#53657a" text-anchor="middle" font-family="-apple-system,BlinkMacSystemFont,Arial,sans-serif" font-size="13" font-weight="400">0 s</text>
+  <rect x="180.0" y="605" width="1" height="122" fill="#e5ebf1" />
+  <text x="276.111" y="598" fill="#53657a" text-anchor="middle" font-family="-apple-system,BlinkMacSystemFont,Arial,sans-serif" font-size="13" font-weight="400">1 s</text>
+  <rect x="276.111" y="605" width="1" height="122" fill="#e5ebf1" />
+  <text x="372.222" y="598" fill="#53657a" text-anchor="middle" font-family="-apple-system,BlinkMacSystemFont,Arial,sans-serif" font-size="13" font-weight="400">2 s</text>
+  <rect x="372.222" y="605" width="1" height="122" fill="#e5ebf1" />
+  <text x="468.333" y="598" fill="#53657a" text-anchor="middle" font-family="-apple-system,BlinkMacSystemFont,Arial,sans-serif" font-size="13" font-weight="400">3 s</text>
+  <rect x="468.333" y="605" width="1" height="122" fill="#e5ebf1" />
+  <text x="564.444" y="598" fill="#53657a" text-anchor="middle" font-family="-apple-system,BlinkMacSystemFont,Arial,sans-serif" font-size="13" font-weight="400">4 s</text>
+  <rect x="564.444" y="605" width="1" height="122" fill="#e5ebf1" />
+  <text x="660.556" y="598" fill="#53657a" text-anchor="middle" font-family="-apple-system,BlinkMacSystemFont,Arial,sans-serif" font-size="13" font-weight="400">5 s</text>
+  <rect x="660.556" y="605" width="1" height="122" fill="#e5ebf1" />
+  <text x="756.667" y="598" fill="#53657a" text-anchor="middle" font-family="-apple-system,BlinkMacSystemFont,Arial,sans-serif" font-size="13" font-weight="400">6 s</text>
+  <rect x="756.667" y="605" width="1" height="122" fill="#e5ebf1" />
+  <text x="852.778" y="598" fill="#53657a" text-anchor="middle" font-family="-apple-system,BlinkMacSystemFont,Arial,sans-serif" font-size="13" font-weight="400">7 s</text>
+  <rect x="852.778" y="605" width="1" height="122" fill="#e5ebf1" />
+  <text x="948.889" y="598" fill="#53657a" text-anchor="middle" font-family="-apple-system,BlinkMacSystemFont,Arial,sans-serif" font-size="13" font-weight="400">8 s</text>
+  <rect x="948.889" y="605" width="1" height="122" fill="#e5ebf1" />
+  <text x="1045.0" y="598" fill="#53657a" text-anchor="middle" font-family="-apple-system,BlinkMacSystemFont,Arial,sans-serif" font-size="13" font-weight="400">9 s</text>
+  <rect x="1045.0" y="605" width="1" height="122" fill="#e5ebf1" />
+  <text x="1155" y="598" fill="#53657a" text-anchor="end" font-family="-apple-system,BlinkMacSystemFont,Arial,sans-serif" font-size="14" font-weight="500">Espera</text>
+  <text x="34" y="626" fill="#182b43" text-anchor="start" font-family="-apple-system,BlinkMacSystemFont,Arial,sans-serif" font-size="16" font-weight="400">Mac 1 · M2 Pro</text>
+  <rect x="180" y="610" width="823.096" height="21" fill="#e7edf3" />
+  <rect x="186.31" y="610" width="243.219" height="21" fill="#495ccc" />
+  <rect x="482.899" y="610" width="12.727" height="21" fill="#495ccc" />
+  <rect x="495.824" y="610" width="10.748" height="21" fill="#495ccc" />
+  <rect x="548.877" y="610" width="1.271" height="21" fill="#495ccc" />
+  <rect x="564.868" y="610" width="21.819" height="21" fill="#495ccc" />
+  <rect x="614.833" y="610" width="1.028" height="21" fill="#495ccc" />
+  <rect x="615.876" y="610" width="10.074" height="21" fill="#495ccc" />
+  <rect x="671.126" y="610" width="1.34" height="21" fill="#495ccc" />
+  <rect x="672.49" y="610" width="9.593" height="21" fill="#495ccc" />
+  <rect x="718.339" y="610" width="1.267" height="21" fill="#495ccc" />
+  <rect x="719.632" y="610" width="9.907" height="21" fill="#495ccc" />
+  <rect x="800.613" y="610" width="1.079" height="21" fill="#495ccc" />
+  <rect x="801.724" y="610" width="9.458" height="21" fill="#495ccc" />
+  <rect x="851.873" y="610" width="1.409" height="21" fill="#495ccc" />
+  <rect x="853.305" y="610" width="9.81" height="21" fill="#495ccc" />
+  <rect x="900.929" y="610" width="1.359" height="21" fill="#495ccc" />
+  <rect x="902.316" y="610" width="9.737" height="21" fill="#495ccc" />
+  <rect x="954.302" y="610" width="1.432" height="21" fill="#495ccc" />
+  <rect x="955.753" y="610" width="10.287" height="21" fill="#495ccc" />
+  <rect x="1001.565" y="610" width="1.525" height="21" fill="#495ccc" />
+  <text x="1155" y="626" fill="#182b43" text-anchor="end" font-family="-apple-system,BlinkMacSystemFont,Arial,sans-serif" font-size="16" font-weight="500">55,2 %</text>
+  <text x="34" y="657" fill="#182b43" text-anchor="start" font-family="-apple-system,BlinkMacSystemFont,Arial,sans-serif" font-size="16" font-weight="400">Mac 2 · M4 Pro</text>
+  <rect x="180" y="641" width="823.096" height="21" fill="#e7edf3" />
+  <rect x="429.679" y="641" width="2.904" height="21" fill="#9ba9bc" />
+  <rect x="432.582" y="641" width="12.572" height="21" fill="#495ccc" />
+  <rect x="445.154" y="641" width="2.904" height="21" fill="#9ba9bc" />
+  <rect x="506.573" y="641" width="1.445" height="21" fill="#9ba9bc" />
+  <rect x="508.018" y="641" width="11.476" height="21" fill="#495ccc" />
+  <rect x="519.494" y="641" width="1.445" height="21" fill="#9ba9bc" />
+  <rect x="586.688" y="641" width="1.412" height="21" fill="#9ba9bc" />
+  <rect x="588.1" y="641" width="12.084" height="21" fill="#495ccc" />
+  <rect x="600.184" y="641" width="1.412" height="21" fill="#9ba9bc" />
+  <rect x="625.951" y="641" width="8.025" height="21" fill="#9ba9bc" />
+  <rect x="633.976" y="641" width="12.056" height="21" fill="#495ccc" />
+  <rect x="646.031" y="641" width="8.025" height="21" fill="#9ba9bc" />
+  <rect x="682.084" y="641" width="2.015" height="21" fill="#9ba9bc" />
+  <rect x="684.099" y="641" width="12.497" height="21" fill="#495ccc" />
+  <rect x="696.596" y="641" width="2.015" height="21" fill="#9ba9bc" />
+  <rect x="729.54" y="641" width="23.517" height="21" fill="#9ba9bc" />
+  <rect x="753.057" y="641" width="12.262" height="21" fill="#495ccc" />
+  <rect x="765.319" y="641" width="23.517" height="21" fill="#9ba9bc" />
+  <rect x="811.183" y="641" width="8.384" height="21" fill="#9ba9bc" />
+  <rect x="819.567" y="641" width="12.235" height="21" fill="#495ccc" />
+  <rect x="831.802" y="641" width="8.384" height="21" fill="#9ba9bc" />
+  <rect x="863.117" y="641" width="6.927" height="21" fill="#9ba9bc" />
+  <rect x="870.044" y="641" width="11.931" height="21" fill="#495ccc" />
+  <rect x="881.975" y="641" width="6.927" height="21" fill="#9ba9bc" />
+  <rect x="912.053" y="641" width="8.208" height="21" fill="#9ba9bc" />
+  <rect x="920.261" y="641" width="12.137" height="21" fill="#495ccc" />
+  <rect x="932.398" y="641" width="8.208" height="21" fill="#9ba9bc" />
+  <rect x="966.04" y="641" width="5.556" height="21" fill="#9ba9bc" />
+  <rect x="971.596" y="641" width="10.263" height="21" fill="#495ccc" />
+  <rect x="981.859" y="641" width="5.556" height="21" fill="#9ba9bc" />
+  <text x="1155" y="657" fill="#182b43" text-anchor="end" font-family="-apple-system,BlinkMacSystemFont,Arial,sans-serif" font-size="16" font-weight="500">68,9 %</text>
+  <text x="34" y="688" fill="#182b43" text-anchor="start" font-family="-apple-system,BlinkMacSystemFont,Arial,sans-serif" font-size="16" font-weight="400">Mac 3 · M4 Pro</text>
+  <rect x="180" y="672" width="823.096" height="21" fill="#e7edf3" />
+  <rect x="448.169" y="672" width="2.147" height="21" fill="#9ba9bc" />
+  <rect x="450.316" y="672" width="30.427" height="21" fill="#495ccc" />
+  <rect x="480.744" y="672" width="2.147" height="21" fill="#9ba9bc" />
+  <rect x="520.939" y="672" width="9.281" height="21" fill="#9ba9bc" />
+  <rect x="530.22" y="672" width="9.374" height="21" fill="#495ccc" />
+  <rect x="539.594" y="672" width="9.281" height="21" fill="#9ba9bc" />
+  <rect x="601.597" y="672" width="1.977" height="21" fill="#9ba9bc" />
+  <rect x="603.574" y="672" width="9.28" height="21" fill="#495ccc" />
+  <rect x="612.854" y="672" width="1.977" height="21" fill="#9ba9bc" />
+  <rect x="654.06" y="672" width="3.847" height="21" fill="#9ba9bc" />
+  <rect x="657.907" y="672" width="9.366" height="21" fill="#495ccc" />
+  <rect x="667.273" y="672" width="3.847" height="21" fill="#9ba9bc" />
+  <rect x="698.614" y="672" width="5.034" height="21" fill="#9ba9bc" />
+  <rect x="703.649" y="672" width="9.652" height="21" fill="#495ccc" />
+  <rect x="713.3" y="672" width="5.034" height="21" fill="#9ba9bc" />
+  <rect x="788.839" y="672" width="1.133" height="21" fill="#9ba9bc" />
+  <rect x="789.973" y="672" width="9.502" height="21" fill="#495ccc" />
+  <rect x="799.474" y="672" width="1.133" height="21" fill="#9ba9bc" />
+  <rect x="840.187" y="672" width="1.144" height="21" fill="#9ba9bc" />
+  <rect x="841.331" y="672" width="9.398" height="21" fill="#495ccc" />
+  <rect x="850.729" y="672" width="1.144" height="21" fill="#9ba9bc" />
+  <rect x="888.903" y="672" width="1.318" height="21" fill="#9ba9bc" />
+  <rect x="890.221" y="672" width="9.387" height="21" fill="#495ccc" />
+  <rect x="899.608" y="672" width="1.318" height="21" fill="#9ba9bc" />
+  <rect x="940.611" y="672" width="1.97" height="21" fill="#9ba9bc" />
+  <rect x="942.581" y="672" width="9.748" height="21" fill="#495ccc" />
+  <rect x="952.329" y="672" width="1.97" height="21" fill="#9ba9bc" />
+  <rect x="987.415" y="672" width="2.705" height="21" fill="#9ba9bc" />
+  <rect x="990.12" y="672" width="8.74" height="21" fill="#495ccc" />
+  <rect x="998.86" y="672" width="2.705" height="21" fill="#9ba9bc" />
+  <text x="1155" y="688" fill="#182b43" text-anchor="end" font-family="-apple-system,BlinkMacSystemFont,Arial,sans-serif" font-size="16" font-weight="500">78,6 %</text>
+  <text x="34" y="719" fill="#182b43" text-anchor="start" font-family="-apple-system,BlinkMacSystemFont,Arial,sans-serif" font-size="16" font-weight="400">Mac 4 · M5</text>
+  <rect x="180" y="703" width="823.096" height="21" fill="#e7edf3" />
+  <rect x="180.01" y="703" width="0.438" height="21" fill="#9ba9bc" />
+  <rect x="180.449" y="703" width="4.565" height="21" fill="#0c8679" />
+  <rect x="185.013" y="703" width="0.438" height="21" fill="#9ba9bc" />
+  <rect x="186.178" y="703" width="0.456" height="21" fill="#9ba9bc" />
+  <rect x="186.635" y="703" width="21.687" height="21" fill="#b15614" />
+  <rect x="208.322" y="703" width="0.456" height="21" fill="#9ba9bc" />
+  <rect x="496.429" y="703" width="2.147" height="21" fill="#9ba9bc" />
+  <rect x="498.575" y="703" width="19.864" height="21" fill="#b15614" />
+  <rect x="518.439" y="703" width="2.147" height="21" fill="#9ba9bc" />
+  <rect x="550.156" y="703" width="4.569" height="21" fill="#9ba9bc" />
+  <rect x="554.725" y="703" width="5.549" height="21" fill="#0c8679" />
+  <rect x="560.274" y="703" width="4.569" height="21" fill="#9ba9bc" />
+  <rect x="565.079" y="703" width="1.155" height="21" fill="#9ba9bc" />
+  <rect x="566.234" y="703" width="21.412" height="21" fill="#b15614" />
+  <rect x="587.647" y="703" width="1.155" height="21" fill="#9ba9bc" />
+  <rect x="615.989" y="703" width="1.352" height="21" fill="#9ba9bc" />
+  <rect x="617.341" y="703" width="22.366" height="21" fill="#b15614" />
+  <rect x="639.707" y="703" width="1.352" height="21" fill="#9ba9bc" />
+  <rect x="672.741" y="703" width="2.598" height="21" fill="#9ba9bc" />
+  <rect x="675.339" y="703" width="21.691" height="21" fill="#b15614" />
+  <rect x="697.03" y="703" width="2.598" height="21" fill="#9ba9bc" />
+  <rect x="719.777" y="703" width="3.398" height="21" fill="#9ba9bc" />
+  <rect x="723.175" y="703" width="22.927" height="21" fill="#b15614" />
+  <rect x="746.102" y="703" width="3.398" height="21" fill="#9ba9bc" />
+  <rect x="801.871" y="703" width="5.322" height="21" fill="#9ba9bc" />
+  <rect x="807.193" y="703" width="22.409" height="21" fill="#b15614" />
+  <rect x="829.602" y="703" width="5.322" height="21" fill="#9ba9bc" />
+  <rect x="853.416" y="703" width="0.475" height="21" fill="#9ba9bc" />
+  <rect x="853.891" y="703" width="21.852" height="21" fill="#b15614" />
+  <rect x="875.743" y="703" width="0.475" height="21" fill="#9ba9bc" />
+  <rect x="902.565" y="703" width="0.351" height="21" fill="#9ba9bc" />
+  <rect x="902.916" y="703" width="20.567" height="21" fill="#b15614" />
+  <rect x="923.483" y="703" width="0.351" height="21" fill="#9ba9bc" />
+  <rect x="956.068" y="703" width="3.342" height="21" fill="#9ba9bc" />
+  <rect x="959.41" y="703" width="7.111" height="21" fill="#b15614" />
+  <rect x="966.521" y="703" width="3.342" height="21" fill="#9ba9bc" />
+  <text x="1155" y="719" fill="#182b43" text-anchor="end" font-family="-apple-system,BlinkMacSystemFont,Arial,sans-serif" font-size="16" font-weight="500">68,0 %</text>
+  <text x="34" y="774" fill="#53657a" text-anchor="start" font-family="-apple-system,BlinkMacSystemFont,Arial,sans-serif" font-size="15" font-weight="400">Tiempo desde el primer token. Cada Mac registra la duración de su cálculo. La posición remota se estima dentro del viaje SSH.</text>
+  <text x="34" y="797" fill="#53657a" text-anchor="start" font-family="-apple-system,BlinkMacSystemFont,Arial,sans-serif" font-size="15" font-weight="400">La espera corresponde a esta consulta. Excluye los intervalos de cálculo y comunicación registrados.</text>
+</svg>
