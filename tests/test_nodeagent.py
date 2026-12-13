@@ -2,7 +2,9 @@
 
     python3 -m unittest tests.test_nodeagent
 """
+import json
 import unittest
+from pathlib import Path
 
 from nodeagent import probes
 from nodeagent.__main__ import run
@@ -152,6 +154,178 @@ class LoopTests(unittest.TestCase):
         import urllib.error
         with self.assertRaises(Unreachable):
             send(FakeClient([urllib.error.URLError("down")]), {})
+
+
+class KeyTests(unittest.TestCase):
+    def setUp(self):
+        import tempfile
+        from nodeagent.__main__ import Config
+        self.tmp = tempfile.TemporaryDirectory()
+        self.config = Config(Path(self.tmp.name) / "config.json")
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def test_config_merges_and_stays_private(self):
+        import os
+        import stat
+        self.config.update(gateway="http://g", join_token="join-x")
+        self.config.update(personal_key="sk-office-abc")
+        self.assertEqual(self.config.load(), {"gateway": "http://g", "join_token": "join-x",
+                                              "personal_key": "sk-office-abc"})
+        self.assertEqual(stat.S_IMODE(os.stat(self.config.path).st_mode), 0o600)
+
+    def test_heartbeat_names_the_owner_and_stores_the_key(self):
+        from nodeagent.proxy import Credentials
+        credentials = Credentials(self.config)
+        client = FakeClient([{"role": "standby", "person_status": "pending"},
+                             {"role": "standby", "personal_key": "sk-office-new"}])
+        for _ in range(2):
+            run(client, OwnerPolicy(), "m", "m", once=True, read=reading, owner="Ana Pérez",
+                credentials=credentials)
+        first, second = client.reports
+        self.assertEqual(first["owner"], "Ana Pérez")
+        self.assertFalse(first["has_key"])
+        # The Mac's secret is made once, kept, and sent every time.
+        self.assertGreaterEqual(len(first["node_secret"]), 32)
+        self.assertEqual(first["node_secret"], second["node_secret"])
+        self.assertEqual(credentials.key, "sk-office-new")
+        third = FakeClient([{"role": "standby"}])
+        run(third, OwnerPolicy(), "m", "m", once=True, read=reading, credentials=credentials)
+        self.assertTrue(third.reports[0]["has_key"])
+
+    def test_a_key_that_cannot_be_saved_is_not_a_rejected_token(self):
+        from nodeagent.proxy import Credentials
+
+        class Broken(Credentials):
+            def save(self, key):
+                raise PermissionError("config.json es de root")
+
+        sleeps = []
+
+        def sleep(s):
+            sleeps.append(s)
+            raise StopIteration
+
+        client = FakeClient([{"role": "standby", "personal_key": "k", "heartbeat_s": 2}])
+        with self.assertRaises(StopIteration):
+            run(client, OwnerPolicy(), "m", "m", read=reading, sleep=sleep,
+                credentials=Broken(self.config))
+        self.assertEqual(sleeps, [2.0])  # the normal interval, not the 600 s penalty
+
+    def test_unreadable_config_is_never_overwritten(self):
+        self.config.path.write_text("{roto")
+        self.assertEqual(self.config.load(), {})
+        with self.assertRaises(ValueError):
+            self.config.update(personal_key="x")
+        self.assertEqual(self.config.path.read_text(), "{roto")
+
+    def test_once_fails_when_the_gateway_does_not_answer(self):
+        import io
+        import urllib.error
+        for err in (urllib.error.URLError("down"),
+                    urllib.error.HTTPError("u", 400, "bad", {}, io.BytesIO())):
+            with self.assertRaises(Unreachable):
+                run(FakeClient([err]), OwnerPolicy(), "m", "m", once=True, read=reading)
+
+
+class ProxyTests(unittest.TestCase):
+    """The employee's local endpoint, against a fake gateway."""
+
+    def setUp(self):
+        import tempfile
+        import threading
+        from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+        from nodeagent import proxy
+        from nodeagent.__main__ import Config
+
+        seen = self.seen = []
+
+        class Upstream(BaseHTTPRequestHandler):
+            def log_message(self, *a):
+                pass
+
+            def do_GET(self):
+                seen.append((self.path, self.headers.get("Authorization"), None))
+                self._reply(200, b'{"data": []}', "application/json")
+
+            def do_POST(self):
+                body = self.rfile.read(int(self.headers["Content-Length"]))
+                seen.append((self.path, self.headers.get("Authorization"), body))
+                if json.loads(body).get("stream"):
+                    self._reply(200, b"data: {}\n\ndata: [DONE]\n\n", "text/event-stream")
+                else:
+                    self._reply(429, b'{"error": {"message": "cupo"}}', "application/json",
+                                {"Retry-After": "7"})
+
+            def _reply(self, status, body, kind, headers=None):
+                self.send_response(status)
+                self.send_header("Content-Type", kind)
+                self.send_header("Content-Length", str(len(body)))
+                for k, v in (headers or {}).items():
+                    self.send_header(k, v)
+                self.end_headers()
+                self.wfile.write(body)
+
+        self.upstream = ThreadingHTTPServer(("127.0.0.1", 0), Upstream)
+        threading.Thread(target=self.upstream.serve_forever, daemon=True).start()
+        self.tmp = tempfile.TemporaryDirectory()
+        self.config = Config(Path(self.tmp.name) / "config.json")
+        self.credentials = proxy.Credentials(self.config)
+        self.local = proxy.serve(f"http://127.0.0.1:{self.upstream.server_address[1]}",
+                                 self.credentials, port=0)
+        self.base = f"http://127.0.0.1:{self.local.server_address[1]}"
+
+    def tearDown(self):
+        self.local.shutdown()
+        self.local.server_close()
+        self.upstream.shutdown()
+        self.upstream.server_close()
+        self.tmp.cleanup()
+
+    def call(self, path, body=None, headers=None):
+        import urllib.error
+        import urllib.request
+        req = urllib.request.Request(self.base + path,
+                                     data=json.dumps(body).encode() if body is not None else None,
+                                     headers={"Content-Type": "application/json",
+                                              "Authorization": "Bearer cualquiera",
+                                              **(headers or {})})
+        try:
+            with urllib.request.urlopen(req, timeout=5) as resp:
+                return resp.status, resp.read().decode(), dict(resp.headers)
+        except urllib.error.HTTPError as err:
+            return err.code, err.read().decode(), dict(err.headers)
+
+    def test_without_a_key_it_says_so(self):
+        status, body, _ = self.call("/v1/models")
+        self.assertEqual(status, 503)
+        self.assertIn("clave personal", body)
+        self.assertEqual(self.seen, [])
+
+    def test_forwards_with_the_personal_key_and_streams(self):
+        self.config.update(personal_key="sk-office-ana")
+        self.assertEqual(self.call("/v1/models")[0], 200)
+        status, body, headers = self.call("/v1/chat/completions", {"stream": True})
+        self.assertEqual(status, 200)
+        self.assertEqual(headers["Content-Type"], "text/event-stream")
+        self.assertTrue(body.endswith("data: [DONE]\n\n"))
+        status, body, headers = self.call("/v1/chat/completions", {"stream": False})
+        self.assertEqual((status, headers.get("Retry-After")), (429, "7"))
+        self.assertEqual({auth for _, auth, _ in self.seen}, {"Bearer sk-office-ana"})
+
+    def test_web_pages_cannot_use_it(self):
+        self.config.update(personal_key="sk-office-ana")
+        self.assertEqual(self.call("/v1/chat/completions", {},
+                                   {"Origin": "https://malo.example"})[0], 403)
+        self.assertEqual(self.call("/health", headers={"Origin": "https://malo.example"})[0], 403)
+        # DNS rebinding: the page's own name points at 127.0.0.1, so Host is not ours.
+        self.assertEqual(self.call("/v1/models", headers={"Host": "malo.example:80"})[0], 403)
+        self.assertEqual(self.call("/health", headers={"Host": "malo.example"})[0], 403)
+        self.assertEqual(self.call("/health")[0], 200)
+        self.assertEqual(self.call("/v1/chat/completions", {},
+                                   {"Content-Type": "text/plain"})[0], 415)
+        self.assertEqual(self.seen, [])
 
 
 if __name__ == "__main__":

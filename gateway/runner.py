@@ -191,6 +191,7 @@ class Runner:
 
     def run(self, session: Session) -> None:
         """Generate the whole answer into `session`. Never raises."""
+        session.started = time.monotonic()
         session.set_status(Status.RUNNING)
         failures = 0
         start = self._clock()

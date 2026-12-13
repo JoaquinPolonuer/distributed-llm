@@ -1,8 +1,10 @@
 # Gateway de IA de la oficina
 
 Convierte el pipeline de Macs en un servicio. Las apps de la empresa le hablan
-con la API de OpenAI y una clave por equipo. Nadie escribe prompts en una terminal.
-Si una Mac se va en medio de una respuesta, la respuesta sigue.
+con la API de OpenAI y una clave por equipo; cada empleado tiene su propia clave,
+que su Mac recibe sola. Nadie escribe prompts en una terminal. Si una Mac se va en
+medio de una respuesta, la respuesta sigue. Un panel muestra quién consumió cuánto
+y qué Macs están conectadas.
 
 ```
 apps (SDK de OpenAI, Open WebUI, herramientas internas)
@@ -64,13 +66,78 @@ re-lee el prefijo de una vez y eso puede cambiar un empate casi exacto, también
 uv run --frozen python -m gateway.smoke
 ```
 
-## Sumar una Mac con un comando
+## Panel de administración
 
-En la Mac nueva (no hace falta clonar nada):
+Con el gateway corriendo, abrí `http://<coordinadora>.local:8000/admin` y pegá la clave de
+administración que imprimió `python -m gateway init`. La clave queda solo en esa pestaña
+(sessionStorage). El panel se actualiza cada 5 segundos y muestra:
+
+- **Personas y Macs**: cada persona con su equipo, su Mac y el estado de la Mac (prestando,
+  libre, dueño trabajando, sin señal, desconectada), cuándo se la vio, cuánta memoria
+  presta, su rol (qué capas tiene, drafter o en espera), por qué (la política del dueño),
+  los tokens de hoy y el estado de su clave (activa, pendiente, clave en camino, revocada).
+  Arriba aparece un aviso cuando alguien espera aprobación.
+- **Consumo**: tokens, pedidos, fallidos y failovers por persona y por equipo, para hoy,
+  7 o 30 días, con el cupo diario de cada equipo.
+- **Aporte de cada Mac**: tokens que ayudó a producir y horas conectada y prestando.
+- **Actividad**: las últimas respuestas (quién, equipo, tokens, estado; nunca el texto),
+  el reparto actual, los failovers y si la cadena de auditoría está íntegra.
+- **Acciones**: aprobar a alguien nuevo (su Mac recibe su clave en el próximo heartbeat),
+  revocar una clave (deja de andar al instante), reemitirla (la vieja deja de andar y la
+  Mac recibe una nueva), reactivar a alguien revocado y reactivar una Mac caída. Reemitir
+  nunca reactiva: reactivar es una acción aparte. Cada acción queda en la auditoría.
+
+El consumo y el tiempo de cada Mac se guardan en `.cluster/office.db` (SQLite, permisos
+600), así que el historial y el cupo del día sobreviven a un reinicio. Los días son días
+locales: el cupo se renueva a la medianoche de la oficina.
+
+Personas sin agente (un servidor, un script, alguien con otra computadora):
 
 ```bash
-curl -fsSL http://<coordinadora>.local:8000/install.sh | sh -s -- --join <token de unión>
+python3 -m gateway people add "Martín Gómez" --team ventas   # imprime su clave una sola vez
+python3 -m gateway people list
+python3 -m gateway people approve <id>                        # aprobar un alta pendiente (como en el panel)
+python3 -m gateway people revoke <id>
+python3 -m gateway people key <id>                            # clave nueva; la anterior deja de andar
 ```
+
+Los límites (pedidos por minuto, tokens por día, modelos) son del equipo y valen para todos
+sus integrantes juntos. Como todas las Macs entran en `employee_team`, con los valores por
+defecto toda la oficina comparte 60 pedidos por minuto y 500k tokens por día: subilos en
+`.cluster/teams.json` según el tamaño de la oficina, o repartí a la gente en equipos con
+`people add --team`. Un equipo no necesita clave propia: `keys add` le da una para servicios.
+
+## Cada empleado conectado
+
+En la Mac de cada empleado (no hace falta clonar nada):
+
+```bash
+curl -fsSL http://<coordinadora>.local:8000/install.sh | sh -s -- --join <token de unión> --owner "Ana Torres"
+```
+
+Sin `--owner` usa el nombre completo del usuario de macOS. El agente crea un secreto propio
+de esa Mac y el primer heartbeat registra a la persona, atada a ese secreto, en el equipo
+`employee_team` de `.cluster/gateway.json` (por defecto `oficina`), como **pendiente**. La
+Mac ya presta cómputo; para usar la IA, un admin aprueba a la persona una vez en el panel y
+el próximo heartbeat le entrega su clave personal, que el agente guarda en
+`~/.office-ai/config.json` (permisos 600). Con `"approve_new_people": false` la clave llega
+en el primer heartbeat, sin aprobación. Desde ese momento, cada vez que la Mac se enciende:
+
+- la Mac se suma al pool y presta lo que la política del dueño permite, y
+- su dueño tiene IA en `http://127.0.0.1:8642/v1`. Cualquier programa compatible con
+  OpenAI (un editor, un script, una app de chat) apunta su `base_url` ahí, con cualquier
+  clave: el agente agrega la clave personal y el consumo queda a nombre de esa persona.
+
+```python
+from openai import OpenAI
+client = OpenAI(base_url="http://127.0.0.1:8642/v1", api_key="no-hace-falta")
+```
+
+Las claves solo viajan a la Mac que prueba el secreto con el que se registró: el token de
+unión solo no alcanza para conseguir ni robar una. Si el agente pierde la clave (no la pudo
+guardar, o se borró), lo avisa y recibe otra sola. Reinstalar el agente conserva la clave y
+el secreto. Si se pierde todo `~/.office-ai` (otra Mac, borrado de cero), es una Mac nueva:
+otra alta pendiente que el admin aprueba, y conviene revocar la vieja.
 
 Instala un LaunchAgent: cada vez que la Mac se enciende y su dueño inicia sesión, el agente
 manda heartbeats con memoria libre, energía, temperatura y tiempo sin uso. La política es
@@ -101,7 +168,14 @@ clave pública de la coordinadora en `~/.ssh/authorized_keys`); el instalador no
 
 ## Seguridad
 
-- Claves por equipo, guardadas solo como SHA-256, con límite por minuto y tokens por día.
+- Claves por equipo y por persona, guardadas solo como SHA-256. Los límites por minuto y
+  por día son del equipo; el cupo diario se lee del registro de uso, no de la memoria.
+- El panel exige la clave admin en cada pedido, no muestra texto de prompts ni respuestas
+  y se sirve con una política de contenido que solo carga sus propios archivos.
+- El endpoint local del empleado escucha solo en 127.0.0.1 y rechaza pedidos que vienen
+  de páginas web (con cabecera `Origin`, con un `Host` que no es 127.0.0.1 o localhost,
+  como hace un ataque de DNS rebinding) o que no son JSON: una página no puede gastar el
+  cupo de su dueño ni leer el endpoint. Otro usuario de la misma Mac sí podría usarlo.
 - Registro de auditoría encadenado por hash (`python -m gateway audit` lo verifica). Guarda
   quién, qué equipo, cuántos tokens, qué Macs y los failovers. Nunca el texto.
 - Los enlaces entre Macs ya van cifrados y autenticados por SSH.
@@ -124,3 +198,14 @@ clave pública de la coordinadora en `~/.ssh/authorized_keys`); el instalador no
   completo) se cortan y copian shards nuevos, y eso tarda minutos con un 72B. Para una
   demo, hacé el failover una vez antes.
 - Solo decodificación greedy: `temperature` se acepta y se ignora.
+- Quien tiene el token de unión puede sumar una Mac al pool y anotarse como pendiente (hasta
+  50 altas pendientes a la vez), pero no recibe una clave sin que un admin lo apruebe.
+  Tratalo como un secreto de la oficina: si se filtra, `python -m gateway init --force`
+  genera otro (y otra clave admin; revisá después las Macs del config). Cada alta queda en
+  la auditoría como `person_registered`. Con `"issue_keys": false` en `.cluster/gateway.json`
+  las claves se dan solo a mano con `people add`.
+- El secreto de cada Mac se confía la primera vez que se la ve: si alguien con el token de
+  unión se anota antes con el id de una Mac que todavía no se registró, esa Mac queda sin
+  clave. El admin lo ve como un alta pendiente con un nombre que no corresponde.
+- Los failovers recientes del panel son los desde que arrancó el gateway; el historial de
+  cuántos hubo por persona sí persiste.

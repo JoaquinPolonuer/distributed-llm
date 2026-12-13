@@ -2,13 +2,16 @@
 
     python -m gateway init                      create .cluster/gateway.json and secrets
     python -m gateway keys add ventas --priority 0
+    python -m gateway people add "Ana Pérez" --team ventas   a personal key, printed once
+    python -m gateway people list | revoke <id> | key <id>
     python -m gateway serve --simulate          no Macs needed: rehearse and develop
     python -m gateway serve --model qwen72      the real cluster (run on the coordinator)
     python -m gateway serve --model <mlx folder or HF id> --local-nodes 3
     python -m gateway audit                     check the audit log's hash chain
 
-Secrets (team keys, the admin key, the agent join token) are printed once and
-stored only as SHA-256 hashes.
+Secrets (team keys, personal keys, the admin key, the agent join token) are
+printed once and stored only as SHA-256 hashes. People, usage and Mac time
+live in .cluster/office.db; the admin panel is at http://<gateway>/admin.
 """
 from __future__ import annotations
 
@@ -22,8 +25,10 @@ import threading
 from pathlib import Path
 
 from .audit import AuditLog, verify
-from .auth import KeyStore, Limits, Team, digest, new_key
+from .auth import KeyStore, Limits, Team, digest, new_key, valid_team_name
+from .ledger import Database
 from .membership import Membership
+from .people import People
 from .runner import Runner, RunnerConfig
 from .server import make_server
 from .service import Gateway, Settings
@@ -33,11 +38,15 @@ CLUSTER = Path(".cluster")
 CONFIG = CLUSTER / "gateway.json"
 KEYS = CLUSTER / "teams.json"
 AUDIT = CLUSTER / "audit.jsonl"
+DB = CLUSTER / "office.db"
 EVENTS = CLUSTER / "live.jsonl"
 
 # Reparto A of the README: the coordinator holds stage 0, two Macs the rest of
 # the 72B and the M5 drafts. Edit .cluster/gateway.json to match your office.
 EXAMPLE = {
+    "employee_team": "oficina",  # team of the personal keys that agents receive
+    "issue_keys": True,  # false: personal keys only by hand (people add)
+    "approve_new_people": True,  # an admin approves each new Mac's owner once, in the panel
     "coordinator": {"id": "coordinator", "label": "M2 Pro de Joaquín", "memory_gb": 14},
     "nodes": [
         {"id": "chiara", "host": "chiara@chiara-mbp.local", "label": "M4 Pro de Chiara",
@@ -81,6 +90,50 @@ def cmd_keys(args) -> None:
                 models=tuple(args.models or ()))
     store.with_team(team).save(args.keys)
     print(f"Clave del equipo {team.name} (se muestra una sola vez): {key}")
+
+
+PERSON_STATES = dict(active="activa", pending="pendiente", reissuing="clave en camino",
+                     revoked="revocada")
+
+
+def cmd_people(args) -> None:
+    people = People(Database(args.db))
+    if args.action == "list":
+        for p in people.all():
+            status = PERSON_STATES[p.status]
+            print(f"{p.id}\t{p.name}\t{p.team}\t{p.node_id or '-'}\t{status}")
+        return
+    audit = AuditLog(args.audit)
+    if args.action == "add":
+        if not valid_team_name(args.team):
+            raise SystemExit("--team: minúsculas, números, - _ . (hasta 32)")
+        person, key = people.add(args.name, args.team)
+        audit.record("admin_person_added", person=person.id, name=person.name, team=person.team)
+        print(f"{person.id}: clave personal de {person.name} (se muestra una sola vez): {key}")
+    elif args.action == "revoke":
+        try:
+            person = people.revoke(args.name)
+        except KeyError:
+            raise SystemExit(f"No existe {args.name}") from None
+        audit.record("admin_revoke", person=person.id, name=person.name)
+        print(f"Clave de {person.name} revocada")
+    elif args.action == "approve":
+        try:
+            person = people.approve(args.name)
+        except KeyError:
+            raise SystemExit(f"No existe {args.name}") from None
+        except ValueError as exc:
+            raise SystemExit(str(exc)) from None
+        audit.record("admin_approve", person=person.id, name=person.name, node=person.node_id)
+        print(f"{person.name} aprobada: su Mac recibe la clave en el próximo heartbeat")
+    elif args.action == "key":
+        try:
+            key = people.rotate(args.name)
+        except KeyError:
+            raise SystemExit(f"No existe {args.name}") from None
+        audit.record("admin_key_rotated", person=args.name)
+        print(f"Nueva clave de {args.name} (se muestra una sola vez; la anterior ya no sirve): "
+              f"{key}")
 
 
 def cmd_audit(args) -> None:
@@ -148,12 +201,18 @@ def cmd_serve(args) -> None:
     runner = Runner(chain, membership, RunnerConfig(
         coordinator=coordinator, step_timeout_s=args.step_timeout,
         first_step_timeout_s=args.first_step_timeout), console=console)
+    employee_team = config.get("employee_team", "oficina")
+    if not valid_team_name(employee_team):
+        raise SystemExit(f"employee_team inválido en {args.config}: {employee_team!r}")
     settings = Settings(default_max_tokens=args.max_tokens,
                         agent_token_sha256=config.get("agent_token_sha256", ""),
-                        admin_key_sha256=config.get("admin_key_sha256", ""))
+                        admin_key_sha256=config.get("admin_key_sha256", ""),
+                        employee_team=employee_team,
+                        issue_keys=bool(config.get("issue_keys", True)),
+                        approve_new_people=bool(config.get("approve_new_people", True)))
     gateway = Gateway(keys=KeyStore.load(args.keys), limits=Limits(), audit=AuditLog(args.audit),
                       runner=runner, membership=membership, tokenizer=tokenizer,
-                      settings=settings, console=console)
+                      settings=settings, console=console, db=Database(args.db))
     if not gateway.keys.teams:
         print("Aviso: no hay equipos. Creá una clave con: python -m gateway keys add <equipo>",
               file=sys.stderr)
@@ -165,6 +224,7 @@ def cmd_serve(args) -> None:
     thread.start()
     print(f"Gateway en http://{args.host}:{args.port}/v1  (modelos: {', '.join(gateway.models())})",
           file=sys.stderr)
+    print(f"Panel de administración: http://{args.host}:{args.port}/admin", file=sys.stderr)
     try:
         stop.wait()
     except KeyboardInterrupt:
@@ -182,6 +242,7 @@ def main(argv=None) -> None:
     p.add_argument("--config", type=Path, default=CONFIG)
     p.add_argument("--keys", type=Path, default=KEYS)
     p.add_argument("--audit", type=Path, default=AUDIT)
+    p.add_argument("--db", type=Path, default=DB, help="personas, uso y tiempo de las Macs")
     sub = p.add_subparsers(dest="command", required=True)
 
     init = sub.add_parser("init", help="crear la configuración y los secretos")
@@ -196,6 +257,13 @@ def main(argv=None) -> None:
     keys.add_argument("--tokens-per-day", type=int, default=500_000)
     keys.add_argument("--models", nargs="*")
     keys.set_defaults(func=cmd_keys)
+
+    people = sub.add_parser("people", help="personas y sus claves personales")
+    people.add_argument("action", choices=("add", "list", "approve", "revoke", "key"))
+    people.add_argument("name", nargs="?",
+                        help="nombre (add) o id de la persona (approve, revoke, key)")
+    people.add_argument("--team", help="equipo; sus límites valen para la persona")
+    people.set_defaults(func=cmd_people)
 
     audit = sub.add_parser("audit", help="verificar la cadena del registro de auditoría")
     audit.set_defaults(func=cmd_audit)
@@ -224,6 +292,10 @@ def main(argv=None) -> None:
     args = p.parse_args(argv)
     if args.command == "keys" and args.action == "add" and not args.team:
         p.error("keys add requiere el nombre del equipo")
+    if args.command == "people" and args.action != "list" and not args.name:
+        p.error(f"people {args.action} requiere {'el nombre' if args.action == 'add' else 'el id'}")
+    if args.command == "people" and args.action == "add" and not args.team:
+        p.error("people add requiere --team")
     args.func(args)
 
 

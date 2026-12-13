@@ -94,19 +94,19 @@ class AuthTests(unittest.TestCase):
         wall, mono = FakeClock(86400 * 10), FakeClock(0)
         limits = Limits(clock=wall, monotonic=mono)
         t = team(requests_per_minute=2, tokens_per_day=100)
-        limits.admit(t)
-        limits.admit(t)
+        limits.admit(t, 0)
+        limits.admit(t, 0)
         with self.assertRaises(QuotaExceeded) as ctx:
-            limits.admit(t)
+            limits.admit(t, 0)
         self.assertGreaterEqual(ctx.exception.retry_after, 1)
         mono.t = 61
-        limits.admit(t)
-        limits.charge(t, 150)
+        limits.admit(t, 0)
         mono.t = 200
-        with self.assertRaises(QuotaExceeded):
-            limits.admit(t)
-        wall.t += 86400  # a new day resets the budget
-        limits.admit(t)
+        with self.assertRaises(QuotaExceeded) as ctx:
+            limits.admit(t, 150)  # today's spend comes from the ledger
+        self.assertLessEqual(ctx.exception.retry_after, 86400 + 3600)
+        limits.admit(t, 99)
+        self.assertEqual(limits.requests_last_minute(), {"ventas": 1})
 
 
 class AuditTests(unittest.TestCase):
@@ -792,12 +792,12 @@ class ServerTests(unittest.TestCase):
         status, body, _ = self.call("/v1/chat/completions", self.chat(), headers=headers)
         self.assertEqual(status, 503, body)
         _wait(lambda: "answer" in self.audit_path.read_text())
-        self.assertEqual(self.gateway.limits.usage()["ventas"]["tokens_today"], 0)
+        self.assertEqual(self.gateway.ledger.spent_today(team="ventas"), 0)
         for node in ("chiara", "martin", "m5"):
             self.gateway.membership.revive(node)
         status, body, _ = self.call("/v1/chat/completions", self.chat(), headers=headers)
         self.assertEqual(status, 200, body)
-        _wait(lambda: self.gateway.limits.usage()["ventas"]["tokens_today"] > 0)
+        _wait(lambda: self.gateway.ledger.spent_today(team="ventas") > 0)
 
     def test_error_replies_close_the_connection(self):
         import http.client
