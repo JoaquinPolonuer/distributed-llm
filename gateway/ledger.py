@@ -47,7 +47,8 @@ CREATE TABLE IF NOT EXISTS answers (
     status TEXT NOT NULL,
     failovers INTEGER NOT NULL,
     served_by TEXT NOT NULL,        -- JSON list of node ids
-    seconds REAL                    -- generation time (queue excluded), for tok/s
+    seconds REAL,                   -- generation time (queue excluded), for tok/s
+    wait_s REAL                     -- time in the queue before generating
 );
 CREATE INDEX IF NOT EXISTS answers_team_t ON answers (team, t);
 CREATE INDEX IF NOT EXISTS answers_person_t ON answers (person, t);
@@ -73,6 +74,7 @@ CREATE TABLE IF NOT EXISTS node_days (
 # (table, column, declaration) added after the first release, for older files.
 MIGRATIONS = [
     ("answers", "seconds", "REAL"),
+    ("answers", "wait_s", "REAL"),
     ("people", "approved", "INTEGER NOT NULL DEFAULT 1"),
     ("people", "node_secret_sha256", "TEXT"),
 ]
@@ -172,15 +174,15 @@ class Ledger:
     def record_answer(self, *, id: str, person: str | None, team: str, model: str,
                       prompt_tokens: int, completion_tokens: int, charged: int, status: str,
                       failovers: int, served_by: list[str], seconds: float | None = None,
-                      t: float | None = None) -> None:
+                      wait_s: float | None = None, t: float | None = None) -> None:
         t = self._clock() if t is None else t
         day = day_key(t)
         statements = [(
             "INSERT OR IGNORE INTO answers (id, t, person, team, model, prompt_tokens, "
-            "completion_tokens, charged, status, failovers, served_by, seconds) "
-            "VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",
+            "completion_tokens, charged, status, failovers, served_by, seconds, wait_s) "
+            "VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)",
             (id, t, person, team, model, prompt_tokens, completion_tokens, charged, status,
-             failovers, json.dumps(sorted(served_by)), seconds))]
+             failovers, json.dumps(sorted(served_by)), seconds, wait_s))]
         # Every Mac in the pipeline helped produce every completion token.
         for node in served_by:
             statements.append((
@@ -238,7 +240,7 @@ class Ledger:
             # Speed of finished answers only: tokens over the time spent generating them.
             "SUM(CASE WHEN status = 'done' AND seconds > 0 THEN completion_tokens END) "
             "AS timed_tokens, SUM(CASE WHEN status = 'done' AND seconds > 0 THEN seconds END) "
-            "AS timed_s "
+            "AS timed_s, AVG(wait_s) AS wait_s, MAX(wait_s) AS max_wait_s "
             f"FROM answers WHERE t >= ? GROUP BY {by}"
             + (", team" if by == "person" else ""),
             (self.since(days),))

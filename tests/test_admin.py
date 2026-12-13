@@ -82,6 +82,17 @@ def chat(text="hola equipo", **kw):
                        False)
 
 
+class TeamCapTests(unittest.TestCase):
+    def test_answer_limit(self):
+        self.assertEqual(Team("qr", "", max_tokens=48).answer_limit(512), 48)
+        self.assertEqual(Team("qr", "", max_tokens=48).answer_limit(20), 20)
+        self.assertEqual(Team("ventas", "").answer_limit(512), 512)
+        with self.assertRaises(ValueError):
+            Team("qr", "", max_tokens=-1)
+        # Older key files have no max_tokens: no cap.
+        self.assertEqual(Team.from_dict(dict(name="a", key_sha256="")).max_tokens, 0)
+
+
 class LedgerTests(unittest.TestCase):
     def setUp(self):
         self.clock = Clock(time.time())
@@ -279,6 +290,32 @@ class GatewayTests(unittest.TestCase):
         wait(lambda: self.gateway.ledger.recent(50) and any(
             r["id"] == session.id for r in self.gateway.ledger.recent(50)))
         return session
+
+    def test_a_team_cap_shortens_answers_and_the_queue_wait_is_recorded(self):
+        gateway, _ = make_gateway(self.path / "cap", step_s=0.01, keys=KeyStore([
+            Team("qr", digest("sk-qr"), priority=0, max_tokens=5),
+            Team("ventas", digest("sk-ventas"))]))
+        gateway.start(warm=False)
+        try:
+            long = gateway.submit(gateway.caller("Bearer sk-ventas"), chat(max_tokens=40))
+            short = gateway.submit(gateway.caller("Bearer sk-qr"), chat(max_tokens=48))
+            self.assertEqual((long.max_tokens, short.max_tokens), (40, 5))
+            for s in (long, short):
+                self.assertTrue(s.finished.wait(10))
+            self.assertEqual(len(short.committed), 5)
+            # The QR answer waited behind the long one that was already generating.
+            self.assertGreater(short.wait_s, 0.05)
+            self.assertLess(long.wait_s, short.wait_s)
+            wait(lambda: len(gateway.ledger.recent(10)) == 2)
+            answers = {a["team"]: a for a in gateway.admin_activity()["answers"]}
+            self.assertAlmostEqual(answers["qr"]["wait_s"], short.wait_s, delta=0.1)
+            teams = {t["name"]: t for t in gateway.admin_usage(1)["teams"]}
+            self.assertAlmostEqual(teams["qr"]["wait_s"], short.wait_s, delta=0.1)
+            self.assertEqual(teams["qr"]["max_wait_s"], teams["qr"]["wait_s"])
+            audit = (self.path / "cap" / "audit.jsonl").read_text()
+            self.assertIn('"max_tokens": 5', audit)
+        finally:
+            gateway.stop()
 
     def test_person_and_team_keys(self):
         person, key = self.gateway.people.add("Ana", "ventas")

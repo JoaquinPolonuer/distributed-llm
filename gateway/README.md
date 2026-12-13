@@ -66,6 +66,65 @@ re-lee el prefijo de una vez y eso puede cambiar un empate casi exacto, también
 uv run --frozen python -m gateway.smoke
 ```
 
+## Pasar la demo al gateway
+
+El piloto de la hackatón corre el reparto A: la M2 Pro coordina y procesa las capas 0–20,
+la M4 Pro de Chiara 21–53, la M4 Pro de Martín 54–79 y la M5 propone con el 1.5B. Para
+servirlo con este gateway (API, panel, tablero, failover y auditoría en un solo proceso),
+en la coordinadora:
+
+1. Un checkout de `main` (no hace falta tocar la copia de trabajo: `git worktree add`).
+   Copiá ahí `.cluster/hosts` y `.cluster/metal-compat` de la copia actual: el deploy lee
+   `.cluster/metal-compat` para la M5.
+2. `python -m gateway init` y, en `.cluster/gateway.json`, estos nodos. Las memorias
+   reproducen exactamente el reparto A con el planificador (verificado); los hosts son los
+   de `.cluster/hosts`:
+
+```json
+"coordinator": {"id": "coordinator", "label": "M2 Pro de Joaquín", "memory_gb": 13},
+"nodes": [
+  {"id": "chiara", "host": "<host de la M4 Pro de Chiara>", "label": "M4 Pro de Chiara", "memory_gb": 18.5},
+  {"id": "martin", "host": "<host de la M4 Pro de Martín>", "label": "M4 Pro de Martín", "memory_gb": 14.5},
+  {"id": "m5", "host": "<host de la M5>", "label": "M5", "memory_gb": 4}
+]
+```
+
+3. Una clave para quien use la demo (el chat del QR la manda como `Authorization: Bearer`):
+   `python -m gateway keys add demo --priority 0 --max-tokens 48`. El gateway responde de a
+   un pedido por vez: `--max-tokens` acota cada respuesta del equipo, para que nadie ocupe
+   la cola un minuto entero. La prioridad solo decide quién arranca después.
+4. Servir, con el puerto que ya usan los clientes si el piloto está apagado:
+
+```bash
+uv run --frozen python -m gateway serve --model qwen72 \
+    --draft "$(uv run --frozen python -c "from elastic.checkpoint import resolve; print(resolve('mlx-community/Qwen2.5-1.5B-Instruct-4bit'))")" \
+    --fallback mlx-community/Qwen2.5-14B-Instruct-4bit --host 0.0.0.0 --port 8787
+uv run --frozen python -m dashboard --events .cluster/live.jsonl --host 0.0.0.0   # proyector, puerto 8765
+```
+
+   El panel de administración queda en `http://<coordinadora>:8787/admin`.
+
+Si el piloto ya tiene el 72B cargado (`elastic.ab.target_pipeline` y `draft_pipeline`),
+`gateway.resident.ResidentFactory` se lo pasa al `Runner` sin cargar nada otra vez: el
+runner sigue vigilando cada paso, marca la Mac que se cae, re-planifica y retoma desde los
+tokens confirmados. Va primera en la cadena, antes del `--fallback`. Sirve solo el reparto
+que está en memoria y nunca descarga ni arranca procesos: si muere una etapa cargada, la
+respuesta sigue con el modelo de respaldo. `run_on` corre el `decode` en el hilo de MLX del
+piloto. Los eventos van a `.cluster/live.jsonl` si el `Runner` recibe la `Console`.
+
+Qué cambia frente al piloto:
+
+- Los clientes hablan la API de OpenAI en `/v1/chat/completions` con una clave; el
+  endpoint `/api/state` del piloto no existe acá (el tablero lee `.cluster/live.jsonl`).
+- Con cuatro Macs el 72B ocupa tres y la M5 solo propone. Si se cae una de las tres, el
+  72B ya no entra en lo que queda: la respuesta sigue con el modelo de `--fallback` desde
+  el token donde se cortó (queda en `office.models` del último chunk). Para que el 72B
+  sobreviva a perder la Mac de Martín, la M5 tendría que prestar unos 15 GB.
+- El chat del QR, los alias, el ranking y la vista `/oficina` son del piloto: no están en
+  este paquete.
+- `gateway.py` en la raíz del repo y el paquete `gateway/` chocan en `python -m gateway` e
+  `import gateway`: si los dos quedan en `main`, hay que renombrar el script.
+
 ## Panel de administración
 
 Con el gateway corriendo, abrí `http://<coordinadora>.local:8000/admin` y pegá la clave de
@@ -78,7 +137,8 @@ administración que imprimió `python -m gateway init`. La clave queda solo en e
   los tokens de hoy y el estado de su clave (activa, pendiente, clave en camino, revocada).
   Arriba aparece un aviso cuando alguien espera aprobación.
 - **Consumo**: tokens, pedidos, fallidos y failovers por persona y por equipo, para hoy,
-  7 o 30 días, con el cupo diario de cada equipo.
+  7 o 30 días, con el cupo diario de cada equipo, los tok/s y la espera en la cola (promedio
+  y máxima). Si los tok/s están bien pero la espera crece, el problema es la cola, no la red.
 - **Aporte de cada Mac**: tokens que ayudó a producir y horas conectada y prestando.
 - **Actividad**: las últimas respuestas (quién, equipo, tokens, estado; nunca el texto),
   el reparto actual, los failovers y si la cadena de auditoría está íntegra.

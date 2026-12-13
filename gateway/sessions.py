@@ -85,6 +85,7 @@ class Session:
     person: str | None = None  # the person's id; None for a team (service) key
     id: str = field(default_factory=lambda: "chatcmpl-" + uuid.uuid4().hex[:24])
     created: float = field(default_factory=time.time)
+    queued: float = field(default_factory=time.monotonic)  # monotonic, when it entered
     started: float | None = None  # monotonic, when the runner took it from the queue
     ended: float | None = None  # monotonic, when it reached a final status
     committed: list[int] = field(default_factory=list)
@@ -176,6 +177,12 @@ class Session:
     @property
     def text(self) -> str:
         return self.assembler.text
+
+    @property
+    def wait_s(self) -> float | None:
+        """Seconds in the queue: until the runner took it, or until it ended there."""
+        left = self.started if self.started is not None else self.ended
+        return None if left is None else max(0.0, left - self.queued)
 
     @property
     def generation_s(self) -> float | None:

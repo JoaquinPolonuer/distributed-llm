@@ -79,14 +79,22 @@ class Team:
     requests_per_minute: int = 60
     tokens_per_day: int = 500_000
     models: tuple[str, ...] = ()  # empty = every model
+    # Longest answer one request may ask for (0 = the gateway's limit). The gateway
+    # answers one request at a time, so a long one makes everyone else wait.
+    max_tokens: int = 0
 
     def __post_init__(self):
         if not valid_team_name(self.name):
             raise ValueError(f"Nombre de equipo inválido: {self.name!r}")
         if self.key_sha256 and len(self.key_sha256) != 64:
             raise ValueError("key_sha256 debe ser un SHA-256 en hexadecimal")
-        if self.priority < 0 or self.requests_per_minute < 1 or self.tokens_per_day < 1:
+        if (self.priority < 0 or self.requests_per_minute < 1 or self.tokens_per_day < 1
+                or self.max_tokens < 0):
             raise ValueError("Prioridad y límites deben ser positivos")
+
+    def answer_limit(self, requested: int) -> int:
+        """The tokens a request of this team may generate."""
+        return min(requested, self.max_tokens) if self.max_tokens else requested
 
     def may_use(self, model: str) -> bool:
         return not self.models or model in self.models
