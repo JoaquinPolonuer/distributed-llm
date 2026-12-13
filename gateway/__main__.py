@@ -82,12 +82,13 @@ def cmd_keys(args) -> None:
     if args.action == "list":
         for t in store.teams:
             print(f"{t.name}\tprioridad {t.priority}\t{t.requests_per_minute}/min\t"
-                  f"{t.tokens_per_day} tokens/día\t{','.join(t.models) or 'todos'}")
+                  f"{t.tokens_per_day} tokens/día\t{','.join(t.models) or 'todos'}\t"
+                  f"máx. {t.max_tokens or 'sin tope'} por respuesta")
         return
     key = new_key()
     team = Team(args.team, digest(key), priority=args.priority,
                 requests_per_minute=args.rpm, tokens_per_day=args.tokens_per_day,
-                models=tuple(args.models or ()))
+                models=tuple(args.models or ()), max_tokens=args.max_tokens)
     store.with_team(team).save(args.keys)
     print(f"Clave del equipo {team.name} (se muestra una sola vez): {key}")
 
@@ -256,6 +257,8 @@ def main(argv=None) -> None:
     keys.add_argument("--rpm", type=int, default=60)
     keys.add_argument("--tokens-per-day", type=int, default=500_000)
     keys.add_argument("--models", nargs="*")
+    keys.add_argument("--max-tokens", type=int, default=0,
+                      help="respuesta más larga por pedido (0 = el límite del gateway)")
     keys.set_defaults(func=cmd_keys)
 
     people = sub.add_parser("people", help="personas y sus claves personales")

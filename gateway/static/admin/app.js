@@ -70,6 +70,10 @@ function rate(value) {
   return cell(value == null ? "—" : value.toFixed(1), "num");
 }
 
+function seconds(value) {
+  return cell(value == null ? "—" : `${value.toFixed(1)} s`, "num");
+}
+
 function clock(t) {
   return new Date(t * 1000).toLocaleTimeString("es-AR", { hour: "2-digit", minute: "2-digit" });
 }
@@ -188,7 +192,8 @@ function renderUsage(usage) {
   }) : [el("p", { class: "empty", text: "Sin consumo en el período" })]));
   fill($("usage-teams").tBodies[0], usage.teams.map((t) => el("tr", {},
     cell(t.name), num(t.tokens), num(t.requests), num(t.failures), rate(t.tok_s),
-    cell(t.tokens_per_day ? fmt.format(t.tokens_per_day) : "—", "num"))), 6);
+    seconds(t.wait_s), seconds(t.max_wait_s),
+    cell(t.tokens_per_day ? fmt.format(t.tokens_per_day) : "—", "num"))), 8);
 }
 
 function renderContribution(nodes) {
@@ -203,7 +208,8 @@ function renderActivity(activity) {
     cell(clock(a.t)), cell(a.name || (a.person ? a.person : "Clave del equipo"),
       a.name ? "" : "muted"),
     cell(a.team), cell(a.model), num(a.prompt_tokens + a.completion_tokens), rate(a.tok_s),
-    cell(STATUS[a.status] || a.status), num(a.failovers), cell(a.served_by.join(", "), "muted"))), 9);
+    seconds(a.wait_s), cell(STATUS[a.status] || a.status), num(a.failovers),
+    cell(a.served_by.join(", "), "muted"))), 10);
   $("failovers").replaceChildren(...(activity.failovers.length ? activity.failovers.slice().reverse()
     .map((f) => el("li", { text: `Se perdió ${f.lost.join(", ") || "una Mac"} en el token ` +
       `${f.at_token}; siguió en ${f.gap_s} s con ${f.plan}` })) :

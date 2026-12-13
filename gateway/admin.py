@@ -111,7 +111,8 @@ def usage_view(by_person: list[dict], by_team: list[dict], people: dict, teams: 
                     prompt_tokens=int(row["prompt_tokens"] or 0),
                     completion_tokens=int(row["completion_tokens"] or 0),
                     failures=int(row["failures"] or 0), failovers=int(row["failovers"] or 0),
-                    last=row["last"], tok_s=_rate(row.get("timed_tokens"), row.get("timed_s")))
+                    last=row["last"], tok_s=_rate(row.get("timed_tokens"), row.get("timed_s")),
+                    wait_s=_round(row.get("wait_s")), max_wait_s=_round(row.get("max_wait_s")))
 
     persons = []
     for row in by_person:
@@ -127,6 +128,10 @@ def usage_view(by_person: list[dict], by_team: list[dict], people: dict, teams: 
     persons.sort(key=lambda r: -r["tokens"])
     team_rows.sort(key=lambda r: -r["tokens"])
     return dict(days=days, people=persons, teams=team_rows)
+
+
+def _round(seconds) -> float | None:
+    return None if seconds is None else round(seconds, 1)
 
 
 def _rate(tokens, seconds) -> float | None:
@@ -150,7 +155,7 @@ def answers_view(rows: list[dict], people: dict) -> list[dict]:
                         name=person.name if person else None, team=r["team"],
                         model=r["model"], prompt_tokens=r["prompt_tokens"],
                         completion_tokens=r["completion_tokens"], status=r["status"],
-                        seconds=r["seconds"],
+                        seconds=r["seconds"], wait_s=_round(r["wait_s"]),
                         tok_s=_rate(r["completion_tokens"], r["seconds"])
                         if r["status"] == "done" else None,
                         failovers=r["failovers"], served_by=r["served_by"]))

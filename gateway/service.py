@@ -177,8 +177,9 @@ class Gateway:
                 return existing
         self.limits.admit(team, self.ledger.spent_today(team=team.name))
         prompt = self.tokenizer.encode_chat(request.messages)
+        max_tokens = team.answer_limit(request.max_tokens)
         session = Session(team=team.name, priority=team.priority, model=request.model,
-                          prompt_ids=prompt, max_tokens=request.max_tokens,
+                          prompt_ids=prompt, max_tokens=max_tokens,
                           eos_ids=frozenset(self.tokenizer.eos_ids),
                           assembler=TextAssembler(self.tokenizer.decode),
                           preview=request.preview, allowed=allowed,
@@ -193,7 +194,7 @@ class Gateway:
                 raise
             self.audit.record("request", session=session.id, team=team.name,
                               person=session.person, model=request.model, prompt_tokens=len(prompt),
-                              max_tokens=request.max_tokens, queued_behind=ahead)
+                              max_tokens=max_tokens, queued_behind=ahead)
         return session
 
     def _finished(self, session: Session) -> None:
@@ -208,7 +209,8 @@ class Gateway:
                 model=session.served_model, prompt_tokens=len(session.prompt_ids),
                 completion_tokens=len(session.committed), charged=charged,
                 status=session.status.value, failovers=len(session.failovers),
-                served_by=sorted(session.served_by), seconds=session.generation_s)
+                served_by=sorted(session.served_by), seconds=session.generation_s,
+                wait_s=session.wait_s)
         except Exception:  # noqa: BLE001
             log.exception("no se pudo registrar el consumo de %s", session.id)
         self.audit.record(

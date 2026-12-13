@@ -90,7 +90,9 @@ en la coordinadora:
 ```
 
 3. Una clave para quien use la demo (el chat del QR la manda como `Authorization: Bearer`):
-   `python -m gateway keys add demo --priority 0`.
+   `python -m gateway keys add demo --priority 0 --max-tokens 48`. El gateway responde de a
+   un pedido por vez: `--max-tokens` acota cada respuesta del equipo, para que nadie ocupe
+   la cola un minuto entero. La prioridad solo decide quién arranca después.
 4. Servir, con el puerto que ya usan los clientes si el piloto está apagado:
 
 ```bash
@@ -135,7 +137,8 @@ administración que imprimió `python -m gateway init`. La clave queda solo en e
   los tokens de hoy y el estado de su clave (activa, pendiente, clave en camino, revocada).
   Arriba aparece un aviso cuando alguien espera aprobación.
 - **Consumo**: tokens, pedidos, fallidos y failovers por persona y por equipo, para hoy,
-  7 o 30 días, con el cupo diario de cada equipo.
+  7 o 30 días, con el cupo diario de cada equipo, los tok/s y la espera en la cola (promedio
+  y máxima). Si los tok/s están bien pero la espera crece, el problema es la cola, no la red.
 - **Aporte de cada Mac**: tokens que ayudó a producir y horas conectada y prestando.
 - **Actividad**: las últimas respuestas (quién, equipo, tokens, estado; nunca el texto),
   el reparto actual, los failovers y si la cadena de auditoría está íntegra.
