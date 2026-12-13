@@ -246,6 +246,111 @@ const TITLES = {
   target: "Generado por el 72B",
 };
 
+// ---------- receipt under a finished answer ----------
+
+// Money per answer is tiny, so show two significant digits instead of cents.
+const usd = (x) => x == null ? "—"
+  : `US$ ${x.toLocaleString("es-AR", { maximumSignificantDigits: 2, maximumFractionDigits: 12 })}`;
+const ENERGY_SOURCE = { macmon: "macmon", powermetrics: "powermetrics", simulado: "simulado" };
+
+function receiptRow(label, ...value) {
+  const row = el("div", { class: "row" });
+  const dd = el("dd");
+  dd.append(...value);
+  row.append(el("dt", {}, label), dd);
+  return row;
+}
+
+const tag = (text, cls = "", title = "") => el("span", { class: `tag ${cls}`, title }, text);
+
+function energyTag(r) {
+  const e = r.energy, total = r.macs.length;
+  const sources = [...new Set(r.macs.filter((m) => m.energy === "measured").map((m) => ENERGY_SOURCE[m.power_source] || m.power_source))];
+  const assumption = `Estimada con ${fmt(e.busy_w, 0)} W mientras calcula y ${fmt(e.idle_w, 0)} W mientras espera`;
+  const chip = "Potencia del chip (CPU, GPU y ANE) promediada durante la respuesta";
+  if (!e.estimated.length) return tag(`medida · ${sources.join(", ")} en ${total} Macs`, "ok", chip);
+  if (!e.measured.length) return tag("estimada", "warn", assumption);
+  return tag(`medida en ${e.measured.length} de ${total} Macs, el resto estimada`, "warn", assumption);
+}
+
+function egressValue(g) {
+  const macs = (n) => plural(n, "Mac", "Macs");
+  if (g.status === "external") {
+    return [el("strong", { class: "bad" }, `⚠ ${plural(g.external.length, "conexión", "conexiones")} fuera de la LAN`),
+      tag(g.external.slice(0, 3).join(", "), "bad")];
+  }
+  const what = el("strong", {}, "0 bytes");
+  if (g.status === "verified") return [what, tag(`verificado · ${g.sources.join(", ")} en ${macs(g.checked.length)}, ${plural(g.connections, "conexión", "conexiones")} y todas en la LAN`, "ok")];
+  if (g.status === "partial") return [what, tag(`verificado en ${g.checked.length} de ${macs(g.nodes.length)}`, "warn")];
+  return [what, tag("supuesto · sin medidor de red", "warn", "Corré python -m elastic.meter para verificarlo")];
+}
+
+let shownReceipt = null;
+function renderReceipt(s) {
+  const box = $("receipt");
+  const r = s.request && s.request.done ? s.receipts.find((x) => x.id === s.request.id) : null;
+  const key = r ? r.fingerprint : null;
+  if (key === shownReceipt) return;
+  shownReceipt = key;
+  box.hidden = !r;
+  if (!r) { box.replaceChildren(); return; }
+
+  const stats = [plural(r.tokens, "token", "tokens"), `${fmt(r.tps, 2)} tok/s`];
+  if (r.drafted) stats.push(`drafter ${pct(r.acceptance)} aceptado`);
+  const head = el("header");
+  head.append(el("h3", {}, `Recibo · respuesta ${r.id}`), el("span", { class: "stats" }, stats.join(" · ")),
+    el("span", { class: "fingerprint", title: "SHA-256 del contenido del recibo. Es una huella, no una firma" }, `huella ${r.fingerprint}`));
+
+  const macs = el("span", { class: "macs" });
+  for (const m of r.macs) {
+    const chip = el("span", { class: "mac" });
+    const sw = el("span", { class: "swatch" });
+    sw.style.background = colorOf(m.node);
+    chip.append(sw, `${m.label} · ${m.layers ? layerText(m.layers) : ROLE[m.role]} · `,
+      el("strong", {}, usd(m.electricity_usd)));
+    chip.title = `${fmt(m.busy_s, 1)} s calculando · ${fmt(m.energy_j, 0)} J`;
+    macs.append(chip);
+  }
+
+  const e = r.energy;
+  const energy = [el("strong", {}, `${fmt(e.joules, 0)} J`), ` · ${fmt(e.wh, 2)} Wh`];
+  if (e.tokens_per_joule) energy.push(` · ${fmt(e.tokens_per_joule, 2)} tok/J`);
+  energy.push(energyTag(r));
+
+  const ledger = s.ledger.map((x) => `${x.team} ${x.credits.toLocaleString("es-AR")}`).join(" · ");
+  const charged = [el("strong", {}, r.team), ` · ${plural(r.credits, "crédito", "créditos")}`];
+  if (s.ledger.length > 1) charged.push(tag(`acumulado: ${ledger}`));
+
+  // What the answer cost to compute here: electricity only.
+  const same = r.compare.find((c) => c.same_model);
+  // Per-Mac cost sits next to each Mac in "La sirvieron".
+  const cost = [el("strong", {}, usd(r.electricity_usd))];
+  if (same) cost.push(tag(`por API: ${usd(same.usd)}`, "", `${same.name}, el mismo modelo`));
+  cost.push(tag(`solo luz a US$ ${fmt(r.usd_per_kwh, 2)}/kWh`, "", "Las Macs ya son de la empresa: no se suma su costo"));
+
+  // The full API comparison stays small: the story is "no new spend".
+  const money = el("p", { class: "money" });
+  const parts = [];
+  for (const c of r.compare) {
+    parts.push(`${c.name}${c.same_model ? " (mismo modelo)" : ""} ${usd(c.usd)}${c.batch_usd != null ? `, batch ${usd(c.batch_usd)}` : ""}`);
+  }
+  money.textContent = `Por API: ${parts.join(" · ")}. Precios de lista al ${r.prices_as_of}.`;
+  money.title = r.compare.map((c) => `${c.name}: ${c.source}`).join("\n");
+
+  const rows = el("dl");
+  rows.append(
+    receiptRow("La sirvieron", macs),
+    receiptRow("Costo de cómputo", ...cost),
+    receiptRow("Energía", ...energy),
+    receiptRow("Salió de la oficina", ...egressValue(r.egress)),
+    receiptRow("Cargado a", ...charged),
+  );
+  box.replaceChildren(head, rows, money);
+  box.classList.remove("new");
+  void box.offsetWidth; // restart the entrance animation
+  box.classList.add("new");
+}
+
 // ---------- per-Mac activity lanes ----------
 
 function renderActivity(s) {
@@ -311,6 +416,7 @@ function render(s) {
   renderLayers(s);
   renderNodes(s);
   renderTokens(s);
+  renderReceipt(s);
   renderActivity(s);
   renderLog(s);
 }

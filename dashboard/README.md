@@ -9,6 +9,10 @@ Muestra en una pantalla lo que pasa mientras el clúster responde:
 - **Respuesta en curso.** Cada token del drafter aparece aceptado (verde) o rechazado (rojo tachado).
   La corrección o el token extra del 72B van con borde violeta. ⚡ marca las tandas que ya tenían
   una rama preparada.
+- **Recibo de cada respuesta.** Al terminar una respuesta aparece debajo un recibo con qué Macs la
+  sirvieron y con qué capas, la aceptación del drafter, la energía en joules y tokens por joule, los
+  bytes que salieron de la oficina, el equipo al que se le cargó y cuántos créditos. Una línea chica
+  compara la luz con lo que costaría por API. Ver [Recibos](#recibos).
 - **Actividad por Mac en los últimos 12 s.** Macizo cuando calcula, rayado cuando el drafter
   adelanta ramas y una línea cuando espera la red. Abajo se listan las entradas y salidas.
 
@@ -32,6 +36,12 @@ En otra terminal:
 
 ```bash
 uv run --frozen python -m dashboard --open
+```
+
+Para que los recibos midan energía y red en lugar de estimarlas, en una tercera terminal:
+
+```bash
+uv run --frozen python -m elastic.meter --telemetry .cluster/live.jsonl
 ```
 
 Abre <http://localhost:8765>. Con `--host 0.0.0.0` se puede abrir desde otra computadora de la
@@ -60,9 +70,11 @@ inválidas se cuentan y se ignoran. Al pasar el mouse sobre la insignia se ve cu
 |---|---|
 | `session` | ninguno. Lo escribe cada corrida de `elastic.live` y limpia el tablero, así que varias corridas pueden compartir archivo |
 | `node` | `node` (id estable), `status` (`joining`, `up`, `down`), `role` (`coordinator`, `target`, `drafter`), `label`, `layers` (`[inicio, fin)` o `null`) |
-| `request_start` | `request`, `prompt`, `k`, `mode`, `model`, `prompt_tokens` |
+| `request_start` | `request`, `prompt`, `k`, `mode`, `model`, `prompt_tokens`, `team` (opcional) |
 | `step` | `request`, `phase` (`prefill` o `decode`), `draft` (textos propuestos), `accepted`, `committed` (textos emitidos), `prefetched`, `draft_s`, `verify_s`, `activity` |
 | `request_end` | `request`, `tokens`, `decode_s`, `total_s`, `tps` |
+| `power` | `node`, `watts` (potencia del chip), `source` (`macmon`, `powermetrics`). Lo escribe `elastic.meter` |
+| `egress` | `node`, `connections`, `external` (pares fuera de la LAN), `source`. Lo escribe `elastic.meter` |
 
 En `step`, los primeros `accepted` elementos de `committed` coinciden con `draft`. El resto es
 la corrección o el token extra del 72B. Cada intervalo de `activity` tiene `node`, `kind`
@@ -78,14 +90,48 @@ que ocupan dos tokens, como `¿` o las tildes. Los tokens rechazados se decodifi
 A diferencia de `--metrics`, este archivo **guarda el texto** de los prompts y las respuestas. Por
 eso queda en `.cluster/`, fuera de Git.
 
+## Recibos
+
+`dashboard.receipt.ReceiptBook` arma un recibo por respuesta con los mismos eventos. Es puro como
+`Dashboard`, así que se prueba sin reloj ni red. Las Macs que sirvieron son las que estaban en línea
+al empezar más las que aparecen en la actividad.
+
+| Línea | De dónde sale | Si falta el dato |
+|---|---|---|
+| Costo de cómputo | Energía de cada Mac por `Tariff.usd_per_kwh`, total y por Mac, al lado del mismo modelo por API | Hereda la etiqueta de la energía |
+| Energía | Promedio de las muestras `power` de cada Mac durante la respuesta por su duración | Se estima con 30 W mientras calcula y 5 W mientras espera, y dice **estimada** |
+| Salió de la oficina | Chequeos `egress` de cada Mac durante la respuesta, con 6 s de margen | Dice **supuesto**. Si hay una conexión fuera de la LAN muestra cuál y no dice 0 bytes |
+| Cargado a | `team` del pedido. En `elastic.live`, `--team` o un pedido que empieza con `@equipo` | El equipo de `--team` del tablero, `General` por defecto |
+| Créditos | 1 por token generado y 0,1 por token del prompt | |
+| Luz y APIs | `Tariff.usd_per_kwh` (`--kwh-price`, 0,15 por defecto) y la tabla `PRICES` | |
+
+`PRICES` tiene la fuente y la fecha de cada precio (13 de diciembre de 2026): Qwen2.5-72B en
+OpenRouter US$ 0,36 / 0,40 por millón de tokens de entrada y salida, Claude Haiku 5.5 0,10 / 0,50,
+Sonnet 5.5 2 / 10 y Opus 5.5 4 / 20. Message Batches de Claude cobra la mitad. Claude es otro modelo,
+así que se muestra como referencia de una API comparable, no como el mismo servicio. La luz no
+incluye el costo de las Macs porque la empresa ya las tiene.
+
+La huella es un SHA-256 corto del contenido. Sirve para reconocer un recibo, no prueba quién lo hizo.
+`/api/receipts` devuelve los últimos 20 recibos en JSON.
+
+`elastic.meter` corre aparte y agrega `power` y `egress` al mismo archivo, así no frena la
+inferencia. Para la energía usa [macmon](https://github.com/vladkens/macmon), que no necesita sudo
+(`brew install macmon`). Si no está, prueba `sudo -n powermetrics`, que necesita una regla en sudoers.
+Para la red, cada 5 s corre `lsof` sobre los procesos `python -m elastic.*`, `ssh` y `sshd` de cada Mac.
+lsof ve conexiones abiertas, no bytes, y una conexión más corta que el intervalo puede pasar entre
+dos chequeos. Las direcciones privadas, de loopback y link-local cuentan como LAN. Una VPN como
+Tailscale (100.64.0.0/10) cuenta como fuera.
+
 ## Diseño
 
 ```
-elastic.live ──► elastic.telemetry ──► .cluster/live.jsonl
+elastic.live  ──► elastic.telemetry ──┐
+elastic.meter ──► power · egress ─────┴──► .cluster/live.jsonl
                                               │
 dashboard.sources (follow · replay · simulate)┘
         │ líneas
 dashboard.events (valida) ──► dashboard.state.Dashboard (reductor puro)
+        │                              └──► dashboard.receipt.ReceiptBook (recibos)
         │ snapshot JSON
 dashboard.server ──► /api/stream (SSE, 5 por segundo) ──► static/app.js
 ```
@@ -107,11 +153,16 @@ dashboard.server ──► /api/stream (SSE, 5 por segundo) ──► static/app
 - [Speculative Decoding, Visualized](https://adaptive-ml.github.io/blog-assets/speculative-decoding/blog/):
   verde para lo aceptado y rojo para lo rechazado, con un corte en el primer error.
 - El gráfico de actividad de `benchmarks/ssd-python.svg`, ahora en vivo.
+- [Inferock Bench](https://www.producthunt.com/p/inferock/inferock-bench): un recibo independiente
+  por cada llamada a una API. De ahí sale la idea del recibo con huella.
+- [Intelligence per Watt](https://hazyresearch.stanford.edu/blog/2025-11-11-ipw) (Stanford): medir
+  tokens por joule además de tokens por segundo.
+- [macmon](https://github.com/vladkens/macmon): potencia de Apple Silicon sin sudo.
 
 ## Pruebas
 
 ```bash
-uv run --frozen python -m unittest tests.test_dashboard
+uv run --frozen python -m unittest tests.test_dashboard tests.test_receipt
 ```
 
 No necesitan MLX ni Apple Silicon.

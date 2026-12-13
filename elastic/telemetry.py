@@ -18,8 +18,42 @@ ROLES = ("coordinator", "target", "drafter")
 STATUSES = ("joining", "up", "down")
 
 
+class EventLog:
+    """Thread-safe, line-buffered JSONL appender shared by every producer.
+
+    `elastic.live` (through `Telemetry`) and `elastic.meter` may append to the
+    same file from different processes. The file is opened in append mode and
+    each event is one short line written at once, so lines don't interleave.
+    """
+
+    def __init__(self, path, *, clock=time.time):
+        path = Path(path)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        self._file = path.open("a", buffering=1, encoding="utf-8")
+        self._lock = threading.Lock()
+        self.clock = clock
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *exc):
+        self.close()
+
+    def close(self):
+        with self._lock:
+            if not self._file.closed:
+                self._file.close()
+
+    def emit(self, kind, **fields):
+        line = json.dumps(dict(v=SCHEMA, t=round(self.clock(), 6), type=kind, **fields),
+                          ensure_ascii=False)
+        with self._lock:
+            if not self._file.closed:
+                self._file.write(line + "\n")
+
+
 class Telemetry:
-    """Thread-safe, line-buffered writer. One instance per run.
+    """Events of one `elastic.live` run. One instance per run.
 
     `detokenize` turns one token id into display text (tokenizer.decode([id])).
     `decode`, if given, decodes a whole id list. Committed text is then taken
@@ -32,11 +66,7 @@ class Telemetry:
 
     def __init__(self, path, detokenize=str, lanes=(), *, decode=None, clock=time.time,
                  perf=perf_counter):
-        path = Path(path)
-        path.parent.mkdir(parents=True, exist_ok=True)
-        self._file = path.open("a", buffering=1, encoding="utf-8")
-        self._lock = threading.Lock()
-        self._clock = clock
+        self._log = EventLog(path, clock=clock)
         # perf_counter() timestamps from decode traces map to wall clock.
         self._offset = clock() - perf()
         self._detokenize = detokenize
@@ -53,16 +83,10 @@ class Telemetry:
         self.close()
 
     def close(self):
-        with self._lock:
-            if not self._file.closed:
-                self._file.close()
+        self._log.close()
 
     def emit(self, kind, **fields):
-        line = json.dumps(dict(v=SCHEMA, t=round(self._clock(), 6), type=kind, **fields),
-                          ensure_ascii=False)
-        with self._lock:
-            if not self._file.closed:
-                self._file.write(line + "\n")
+        self._log.emit(kind, **fields)
 
     def node(self, node, status, *, role, label=None, layers=None, ram_gb=None):
         """A Mac joins (`joining` while it loads, then `up`) or leaves (`down`)."""
@@ -71,10 +95,12 @@ class Telemetry:
         self.emit("node", node=node, status=status, role=role, label=label or node,
                   layers=list(layers) if layers is not None else None, ram_gb=ram_gb)
 
-    def request_start(self, *, prompt=None, k=0, mode="serial", model=None, prompt_tokens=None):
+    def request_start(self, *, prompt=None, k=0, mode="serial", model=None, prompt_tokens=None,
+                      team=None):
+        """`team` is who asked. The dashboard charges the answer's credits to it."""
         self._request += 1
         self.emit("request_start", request=self._request, prompt=prompt, k=k, mode=mode,
-                  model=model, prompt_tokens=prompt_tokens)
+                  model=model, prompt_tokens=prompt_tokens, team=team)
         return self._request
 
     def request_end(self, result):
