@@ -3,86 +3,176 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Elastic Inference · en vivo</title>
+<title>Elastic Inference · Clúster</title>
 <link rel="icon" href="data:,">
 <link rel="stylesheet" href="/style.css">
+<script defer src="/app.js"></script>
 </head>
 <body>
-<main class="viz-root">
-  <header class="top">
-    <div>
-      <h1>Elastic Inference</h1>
-      <p class="sub" id="model">Qwen2.5-72B repartido entre Macs por Wi-Fi</p>
-    </div>
-    <div class="top-right">
-      <span class="config" id="config"></span>
-      <span class="badge" id="source" role="status">Conectando…</span>
+<main>
+  <header class="top flex">
+    <h1><svg viewBox="0 0 32 32" width="34" height="34" aria-hidden="true">
+      <path fill="#526cff" d="M16 16 31 23.5 16 31 1 23.5Z"/>
+      <path fill="#7697ff" stroke="#0b0d11" stroke-width="1.8" d="M16 8 31 15.5 16 23 1 15.5Z"/>
+      <path fill="#accaff" stroke="#0b0d11" stroke-width="1.8" d="M16 1 31 8.5 16 16 1 8.5Z"/>
+    </svg>Elastic Inference</h1>
+    <nav aria-label="Navegación principal">
+      <a href="#clusters" id="all"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><rect x="1" y="1" width="5.5" height="5.5" rx="1"/><rect x="9.5" y="1" width="5.5" height="5.5" rx="1"/><rect x="1" y="9.5" width="5.5" height="5.5" rx="1"/><rect x="9.5" y="9.5" width="5.5" height="5.5" rx="1"/></svg>Clústeres</a>
+      <a id="past" href="#historial"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 11a9 9 0 1 1 2.5 7M3 5v6h6M12 7v5l3 2"/></svg>Historial</a>
+    </nav>
+    <div class="controls">
+      <span id="source" class="badge" role="status">Conectando…</span>
+      <button id="share" hidden popovertarget="invitation" aria-label="Mostrar QR y ranking" title="Mostrar QR y ranking">
+        <svg width="18" height="18" viewBox="0 0 24 24" stroke="currentColor" fill="none" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 15V3M7 8l5-5 5 5M5 11H3.5v10h17V11H19"/></svg>
+      </button>
+      <button id="technical" aria-label="Detalle técnico" title="Detalle técnico">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><path d="M3 6h5m5 0h8M3 12h10m5 0h3M3 18h3m5 0h10"/><circle cx="10.5" cy="6" r="2.3"/><circle cx="15.5" cy="12" r="2.3"/><circle cx="8.5" cy="18" r="2.3"/></svg>
+      </button>
+      <button id="full" aria-label="Pantalla completa" title="Pantalla completa">
+        <svg width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M2 7V2H7 M13 2H18V7 M18 13V18H13 M7 18H2V13"/></svg>
+      </button>
     </div>
   </header>
-
-  <p class="failover-banner" id="failover" role="status" hidden></p>
-
-  <section class="kpis" aria-label="Indicadores">
-    <article class="tile hero">
-      <h2>Velocidad ahora</h2>
-      <p class="value"><span id="rate">—</span><small> tok/s</small></p>
-      <p class="note" id="speedup">&nbsp;</p>
-    </article>
-    <article class="tile">
-      <h2>Aceptación del drafter</h2>
-      <p class="value" id="acceptance">—</p>
-      <p class="note" id="acceptance-note">&nbsp;</p>
-    </article>
-    <article class="tile">
-      <h2>Tokens por verificación</h2>
-      <p class="value" id="per-verify">—</p>
-      <p class="note">el 72B sin drafter emite 1</p>
-    </article>
-    <article class="tile">
-      <h2>Macs activas</h2>
-      <p class="value" id="online">—</p>
-      <p class="note" id="online-note">&nbsp;</p>
-    </article>
-    <article class="tile">
-      <h2>Última respuesta</h2>
-      <p class="value"><span id="last">—</span><small> tok/s</small></p>
-      <p class="note" id="last-note">&nbsp;</p>
-    </article>
+  <section id="history" hidden></section>
+  <section id="overview" hidden>
+    <section class="panel summary" aria-label="Resumen de todos los clústeres">
+      <div class="api-stat">
+        <h2><button id="total-info" class="info" popovertarget="comparison">Ahorro estimado vs. API</button></h2>
+        <strong id="total-money">—</strong>
+        <small id="total-note" hidden>Estimación parcial</small>
+      </div>
+      <div>
+        <h2>Tokens emitidos</h2>
+        <strong id="total-tokens">—</strong>
+      </div>
+      <div>
+        <h2>Clústeres activos</h2>
+        <strong id="total-active">—</strong>
+      </div>
+      <div>
+        <h2>Dispositivos conectados</h2>
+        <strong id="total-devices">—</strong>
+      </div>
+    </section>
+    <div class="flex directory-title"><h2>Clústeres</h2><span id="directory-status" role="status"></span></div>
+    <div id="directory"></div>
   </section>
-
-  <section class="panel chart-panel">
-    <h2>Tokens por segundo · últimos 90 s</h2>
-    <div class="chart" id="chart"></div>
-  </section>
-
-  <section class="panel cluster-panel">
-    <h2>Quién hace qué</h2>
-    <div id="layers" class="layers" aria-label="Capas del 72B por Mac"></div>
-    <ul id="nodes" class="nodes"></ul>
-  </section>
-
-  <section class="panel tokens-panel">
-    <div class="panel-head">
-      <h2>Respuesta en curso</h2>
-      <ul class="legend" aria-label="Referencias">
-        <li><span class="tok accepted">aceptado</span></li>
-        <li><span class="tok rejected">rechazado</span></li>
-        <li><span class="tok correction">corrección del 72B</span></li>
-        <li><span class="tok bonus">token extra del 72B</span></li>
-        <li><span class="bolt" aria-hidden="true">⚡</span> rama adelantada</li>
-      </ul>
+  <section class="panel cluster">
+    <div class="flex heading">
+      <div class="title">
+        <a id="cluster-back" class="back" href="#clusters" aria-label="Volver a Clústeres" title="Volver a Clústeres"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 12H4m7-7-7 7 7 7"/></svg></a>
+        <h2 id="current">Oficina</h2><span id="model-name">Qwen2.5 <span>72B</span></span>
+        <button id="coverage" class="info" popovertarget="tip"></button>
+      </div>
+      <div class="counts">
+        <button id="saving" class="info" popovertarget="comparison"><span>Ahorro vs. API</span> <b>—</b></button>
+      </div>
     </div>
-    <p class="prompt" id="prompt"></p>
-    <div class="tokens" id="tokens" aria-live="off"></div>
-    <aside class="receipt" id="receipt" aria-label="Recibo de la respuesta" hidden></aside>
+    <div id="machines" aria-label="Distribución del modelo"></div>
+    <div class="footer recovered" id="flow" hidden></div>
   </section>
-
-  <section class="panel activity-panel">
-    <h2>Actividad por Mac · últimos <span id="activity-s">12</span> s</h2>
-    <div id="activity" class="activity"></div>
-    <ol id="log" class="log" aria-label="Entradas y salidas"></ol>
+  <section class="panel feed">
+    <div class="flex heading">
+      <h2><button id="feed-title" class="info" popovertarget="tip" data-tip="Preguntas y respuestas compartidas en la sala de la demo. Las consultas privadas solo aportan métricas al historial.">Chat en vivo</button></h2>
+      <span id="queue" role="status"></span>
+      <button id="toggle-ranking" aria-expanded="false" aria-controls="room-ranking" hidden>
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M6 3h12v6a6 6 0 0 1-12 0V3ZM6 5H2v2a5 5 0 0 0 5 5M18 5h4v2a5 5 0 0 1-5 5M12 15v6M7 21h10"/></svg>
+        <span id="ranking-toggle-label">Ver ranking</span>
+        <svg class="ranking-chevron" width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="m3 6 5 5 5-5"/></svg>
+      </button>
+      <button id="expand-chat" aria-label="Ampliar chat" title="Ampliar chat" hidden>
+        <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 4h6v6m0-6-7 7M10 20H4v-6m0 6 7-7"/></svg>
+      </button>
+    </div>
+    <section id="room-ranking" aria-label="Ranking de participantes" aria-hidden="true" inert>
+      <div class="rank-slide">
+        <div class="rank-scroll" tabindex="0" aria-label="Puntajes de la sala">
+          <p id="ranking-empty" role="status"></p>
+          <table id="ranking-table" aria-label="Ranking por tokens de salida confirmados" hidden>
+            <thead><tr><th scope="col">#</th><th id="ranking-players" scope="col">Participante</th><th scope="col">Respuestas</th><th scope="col">Tokens</th></tr></thead>
+            <tbody id="ranking-body"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+    <div id="responses" aria-label="Últimas consultas del clúster" hidden></div>
+    <div id="room-chat" tabindex="0" role="log" aria-label="Conversación de la sala" aria-relevant="additions" hidden></div>
+    <div id="feed-footer" class="flex">
+      <a id="more" href="#historial/0">Ver historial del clúster <span aria-hidden="true">→</span></a>
+      <button id="jump-latest" hidden>Ir al último ↓</button>
+    </div>
+  </section>
+  <section class="panel speed">
+    <div class="flex"><h2>Velocidad <span>Últimos 90 s</span></h2><div class="reading"><strong id="rate">—</strong> tok/s</div></div>
+    <div id="chart"></div>
   </section>
 </main>
-<script src="/app.js"></script>
+<aside id="tip" popover></aside>
+<aside id="comparison" popover aria-labelledby="compare-title">
+  <div class="flex">
+    <h3 id="compare-title">Comparación con API</h3>
+    <button popovertarget="comparison" popovertargetaction="hide" aria-label="Cerrar comparación">×</button>
+  </div>
+  <p id="compare-sample"></p>
+  <dl id="compare-totals">
+    <dt>API equivalente</dt><dd id="compare-api"></dd>
+    <dt>Energía local</dt><dd id="compare-local"></dd>
+    <dt id="compare-difference">Ahorro estimado</dt><dd id="compare-net"></dd>
+  </dl>
+  <p id="compare-method"></p>
+  <div class="flex switch-row" id="compare-units">
+    <span>Mostrar ahorro en</span>
+    <div class="switch" role="group" aria-label="Unidad del indicador">
+      <button id="compare-pct" aria-label="Porcentaje" aria-pressed="true">%</button>
+      <button id="compare-usd" aria-label="Dólares" aria-pressed="false">US$</button>
+    </div>
+  </div>
+</aside>
+<aside id="invitation" popover aria-label="Acceso a la demo">
+  <div class="flex">
+    <h2>Sumate a la demo</h2>
+    <button popovertarget="invitation" popovertargetaction="hide" aria-label="Cerrar QR">×</button>
+  </div>
+  <img id="qr" alt="Código QR para abrir el chat del clúster" width="248" height="248" referrerpolicy="no-referrer">
+  <p id="qr-error" hidden>El QR no está disponible en este momento.</p>
+  <button id="ranking-from-share">Ver ranking</button>
+</aside>
+<dialog id="query-dialog" aria-labelledby="query-heading" aria-describedby="query-byline">
+  <div class="flex"><h2 id="query-heading"></h2><button id="query-close" aria-label="Cerrar consulta">×</button></div>
+  <p id="query-byline"></p>
+  <div id="query-body"></div>
+</dialog>
+<dialog id="machine-dialog" aria-labelledby="machine-title" aria-describedby="machine-role">
+  <div class="flex">
+    <h2 id="machine-title"></h2>
+    <button id="machine-close" aria-label="Cerrar detalle del equipo">×</button>
+  </div>
+  <div id="machine-meta"></div>
+  <div id="machine-part"></div>
+  <p id="machine-role"></p>
+  <h3>Uso de recursos</h3>
+  <div class="usage" id="machine-usage"></div>
+</dialog>
+<dialog id="chat-dialog" aria-labelledby="chat-title">
+  <div class="flex heading"><h2 id="chat-title">Chat en vivo</h2><button id="close-chat">Cerrar</button></div>
+</dialog>
+<dialog id="detail">
+  <div class="flex"><h2>Detalle técnico</h2><button id="close">Cerrar</button></div>
+  <p id="config"></p>
+    <div class="metrics">
+      <div><span>Aceptación del drafter</span><b id="acceptance">—</b></div>
+      <div><span>Tokens por verificación</span><b id="per-verify">—</b></div>
+    </div>
+
+  <h3>Actividad por Mac · últimos <span id="activity-s">12</span> s</h3>
+  <div id="activity"></div><ol id="log"></ol><ul id="fleet"></ul>
+  <div id="trace">
+    <h3>Verificación de tokens</h3>
+    <p class="legend"><span class="tok accepted">Aceptado</span> <span class="tok rejected">Rechazado</span>
+      <span class="tok correction">Corrección</span> <span class="tok bonus">Extra</span> ⚡ Rama adelantada</p>
+    <p id="prompt"></p><div id="tokens"></div>
+  </div>
+  <aside class="receipt" id="receipt" aria-label="Recibo de la respuesta" hidden></aside>
+</dialog>
 </body>
 </html>

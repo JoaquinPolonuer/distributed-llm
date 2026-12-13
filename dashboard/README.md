@@ -1,23 +1,46 @@
-# Tablero en vivo para el escenario
+# Elastic Inference · Dashboard
 
-Muestra en una pantalla lo que pasa mientras el clúster responde:
+**Clústeres** muestra los dispositivos conectados, los tokens emitidos y el ahorro
+estimado frente a la API. Abrí **Oficina** para seguir la respuesta en vivo.
+Cada Mac tiene un ícono con su chip y un gráfico con las capas que procesa.
+Tocá la Mac para ver la memoria y el uso de CPU. La animación acompaña la
+actividad de inferencia. La vista técnica conserva los recibos y la traza.
 
-- **Velocidad ahora** en tok/s y cuántas veces supera al 72B solo (2,97 tok/s medido el 13 de diciembre).
-- **Tokens por segundo en los últimos 90 s**, con la línea del 72B solo como referencia.
-- **Quién hace qué.** Una barra con las 80 capas del 72B coloreada por Mac, y una tarjeta por Mac
-  con su rol y estado: en línea, cargando o fuera. Si una Mac sale, sus capas quedan rayadas en rojo.
-- **Respuesta en curso.** Cada token del drafter aparece aceptado (verde) o rechazado (rojo tachado).
-  La corrección o el token extra del 72B van con borde violeta. ⚡ marca las tandas que ya tenían
-  una rama preparada.
-- **Recibo de cada respuesta.** Al terminar una respuesta aparece debajo un recibo con qué Macs la
-  sirvieron y con qué capas, la aceptación del drafter, la energía en joules y tokens por joule, los
-  bytes que salieron de la oficina, el equipo al que se le cargó y cuántos créditos. Una línea chica
-  compara la luz con lo que costaría por API. Ver [Recibos](#recibos).
-- **Actividad por Mac en los últimos 12 s.** Macizo cuando calcula, rayado cuando el drafter
-  adelanta ramas y una línea cuando espera la red. Abajo se listan las entradas y salidas.
+**Historial** reúne la actividad de todos los clústeres. Desde el chat podés
+abrir el historial de un solo clúster. Los recibos cubren las últimas 20 consultas
+por clúster. La sala comparte por separado las conversaciones que se pueden abrir.
 
-El tablero no importa nada de `elastic/` ni de MLX. Solo lee un archivo JSONL que escribe
-`elastic.telemetry`, así que corre en cualquier laptop con Python 3.12 y no frena la inferencia.
+El ahorro compara la tarifa de entrada y salida del mismo modelo por API con
+la energía local medida o estimada. Se suman los costos de toda la sesión antes
+de calcular el porcentaje. El detalle muestra cuántas consultas se pudieron
+comparar. El cálculo excluye equipos y mantenimiento.
+
+## Proyección con QR y ranking
+
+En la Mac que proyecta una sala existente, ejecutá desde la raíz del repo
+con la IP privada de la coordinadora en `IP_COORDINADORA`.
+
+```bash
+python -m demo_lan.presenter --ip "$IP_COORDINADORA" --folder .cluster/demo-lan
+```
+
+Abrí <http://127.0.0.1:8790/oficina> y seleccioná **Oficina**. El QR y el
+ranking quedan a la derecha, también en pantalla completa. Quien escanea el QR
+puede preguntar desde su teléfono. La inferencia corre en las Macs del clúster.
+
+El visor usa la sala que ya atiende en el puerto 8790 de la coordinadora.
+Necesita la configuración de esa sesión en una carpeta privada fuera de Git.
+
+- `display` contiene la clave de lectura de la sala. Usá una LAN de confianza.
+- `join-url` y `qr.png` son la invitación y el QR de esa red.
+- `public.json` y `public-qr.png` son opcionales si hay una invitación HTTPS vigente.
+- `stage-events` contiene la ruta local al archivo JSONL de telemetría sin texto privado.
+  Con ese archivo el visor levanta el tablero en el puerto 8792. Si falta, usa otro
+  tablero que ya esté corriendo en 8766.
+
+El visor solo escucha en la interfaz local. Los mensajes, las invitaciones y las
+claves de cada sesión se mantienen fuera del repositorio. Para probar el tablero
+sin una sala, usá `python -m dashboard --demo` y abrí <http://127.0.0.1:8765>.
 
 ## Uso
 
@@ -162,7 +185,8 @@ dashboard.server ──► /api/stream (SSE, 5 por segundo) ──► static/app
 ## Pruebas
 
 ```bash
-uv run --frozen python -m unittest tests.test_dashboard tests.test_receipt
+uv run --frozen python -m unittest tests.test_dashboard tests.test_receipt tests.test_dashboard_summary tests.test_presenter
+node --test tests/dashboard.test.mjs
 ```
 
 No necesitan MLX ni Apple Silicon.

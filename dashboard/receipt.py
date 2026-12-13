@@ -16,6 +16,7 @@ Honesty rules, because the receipt is shown on stage:
 import hashlib
 import json
 import math
+import re
 from collections import defaultdict, deque
 from dataclasses import dataclass
 
@@ -134,6 +135,9 @@ class ReceiptBook:
         self.open = None
         self.receipts = deque(maxlen=self.keep)
         self.ledger = {}
+        # Unlike the rolling receipt window, costs cover the entire session.
+        self.costs = dict(api=0., electricity=0., answers=0, excluded=0,
+                          estimated=0, tokens=0, prices_as_of=PRICES_AS_OF)
 
     # -- meter events --------------------------------------------------------
 
@@ -211,6 +215,18 @@ class ReceiptBook:
         )
         receipt["fingerprint"] = fingerprint(receipt)
         self.receipts.append(receipt)
+        price = next((p for p in self.prices if p.same_model), None)
+        # The pinned comparison tariff only covers the 72B. Missing inputs and
+        # aborted jobs must not count as free tokens or additional savings.
+        if (price and re.search(r"qwen(?:2[.]5)?[-_ ]?72b?\b", str(r.model), re.I)
+                and isinstance(r.prompt_tokens, int) and r.prompt_tokens >= 0 and tokens > 0):
+            self.costs["api"] += price.cost(prompt_tokens, tokens)
+            self.costs["electricity"] += kwh * t.usd_per_kwh
+            self.costs["answers"] += 1
+            self.costs["estimated"] += bool(receipt["energy"]["estimated"])
+            self.costs["tokens"] += prompt_tokens + tokens
+        else:
+            self.costs["excluded"] += 1
         entry = self.ledger.setdefault(r.team, dict(credits=0, answers=0, tokens=0))
         entry["credits"] += credits
         entry["answers"] += 1
@@ -263,6 +279,6 @@ class ReceiptBook:
     # -- views ---------------------------------------------------------------
 
     def snapshot(self, n=5):
-        return dict(receipts=list(self.receipts)[-n:][::-1],
+        return dict(costs=self.costs.copy(), receipts=list(self.receipts)[-n:][::-1],
                     ledger=[dict(team=k, **v) for k, v in
                             sorted(self.ledger.items(), key=lambda kv: -kv[1]["credits"])])

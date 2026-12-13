@@ -80,7 +80,7 @@ class Dashboard:
     def _on_node(self, e):
         old = self.nodes.get(e["node"])
         layers = e.get("layers")
-        if layers is None and old is not None:
+        if layers is None and old is not None and old.role == e["role"]:
             layers = old.layers
         if old is None or old.status != e["status"]:
             self.log.append(dict(t=e["t"], node=e["node"],
