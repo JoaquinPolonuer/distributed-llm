@@ -5,6 +5,15 @@ Cada Mac adicional ejecuta un tramo consecutivo de capas. La lista de máquinas
 se define antes de cada ejecución. Se procesa una consulta por vez, con selección
 greedy y [especulación opcional para Qwen2.5](#decodificación-especulativa-con-qwen25).
 
+## Gateway para la oficina
+
+`python -m gateway` expone el clúster como una API compatible con OpenAI, con
+claves por equipo, cola justa, auditoría y failover: si una Mac se va a mitad
+de una respuesta, el gateway rearma el reparto y la respuesta sigue igual.
+Cada Mac se suma sola con el agente de `nodeagent/` (LaunchAgent). Para probarlo
+sin Macs: `python -m gateway serve --simulate`. Detalles en
+[gateway/README.md](gateway/README.md).
+
 ## Uso en la coordinadora
 
 Se necesita Apple Silicon, Metal, `uv`, `ssh` y `rsync`. La primera ejecución

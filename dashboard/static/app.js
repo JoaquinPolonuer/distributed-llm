@@ -19,8 +19,9 @@ function colorOf(id) {
   return `var(--series-${colorSlots.get(id)})`;
 }
 
-const ROLE = { coordinator: "coordina y verifica", target: "72B", drafter: "propone tokens" };
-const STATUS = { up: "En línea", joining: "Cargando", down: "Fuera" };
+const ROLE = { coordinator: "coordina y verifica", target: "72B", drafter: "propone tokens", standby: "de reserva" };
+const STATUS = { up: "En línea", joining: "Cargando", down: "Fuera", suspect: "Sin señal", draining: "El dueño volvió" };
+const OFFER = { full: "presta casi toda su memoria", light: "el dueño la está usando", none: "no presta" };
 const SOURCE = { live: ["En vivo", "live"], replay: ["Repetición", "replay"], demo: ["Simulado", "demo"] };
 const MODE = { serial: "en serie", one: "una rama", branches: "ramas", adaptive: "ramas adaptativas" };
 
@@ -191,7 +192,9 @@ function renderNodes(s) {
       row = { li, name, job, pill, status: null };
       nodeRows.set(n.id, row);
     }
-    const job = n.layers ? `${ROLE[n.role]} · ${layerText(n.layers)}` : ROLE[n.role];
+    const f = (s.fleet || {})[n.id];
+    const offer = f && f.offer ? ` · ${OFFER[f.offer] || f.offer}${f.memory_gb ? ` (${fmt(f.memory_gb, 1)} GB)` : ""}` : "";
+    const job = (n.layers ? `${ROLE[n.role]} · ${layerText(n.layers)}` : ROLE[n.role] || n.role) + offer;
     row.name.textContent = n.label;
     row.job.textContent = job;
     row.pill.className = `pill ${n.status}`;
@@ -396,13 +399,37 @@ function renderActivity(s) {
 }
 
 function renderLog(s) {
-  const words = { joining: "se está sumando", up: "en línea", down: "salió" };
+  const words = { joining: "se está sumando", up: "en línea", down: "salió",
+                  suspect: "dejó de responder", draining: "volvió a ser de su dueño" };
   const items = [...s.log].reverse().slice(0, 6).map((e) => {
-    const li = el("li");
-    li.append(el("time", {}, clock(e.t)), `${e.label} ${words[e.status]}`);
+    const li = el("li", e.kind === "failover" ? { class: "failover" } : {});
+    const text = e.kind === "failover"
+      ? `${e.label} salió en el token ${e.at_token}: la respuesta siguió en ${fmt(e.gap_s, 1)} s`
+      : `${e.label} ${words[e.status] || e.status}`;
+    li.append(el("time", {}, clock(e.t)), text);
     return li;
   });
   $("log").replaceChildren(...items);
+  renderFailover(s);
+}
+
+// The demo moment: a Mac left mid-answer and the answer kept going.
+function renderFailover(s) {
+  const box = $("failover");
+  if (!box) return;
+  const last = (s.failovers || []).at(-1);
+  const fresh = last && s.now - last.t < 20;
+  box.hidden = !fresh;
+  if (fresh) {
+    const who = last.lost.map((id) => (s.nodes.find((n) => n.id === id) || { label: id }).label).join(", ");
+    const label = (id) => (s.nodes.find((n) => n.id === id) || { label: id }).label;
+    const plan = (last.plan || "").split(" ").map((part) => {
+      const [id, range] = part.split(":");
+      return id === "drafter" ? `${label(range)} propone` : `${label(id)} ${range}`;
+    }).join(" · ");
+    box.textContent = `Se fue ${who} en el token ${last.at_token}. Nuevo reparto: ${plan}. ` +
+      `La respuesta siguió en ${fmt(last.gap_s, 1)} s, sin errores para el usuario.`;
+  }
 }
 
 // ---------- wiring ----------

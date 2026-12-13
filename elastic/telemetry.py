@@ -14,8 +14,10 @@ from pathlib import Path
 from time import perf_counter
 
 SCHEMA = 1
-ROLES = ("coordinator", "target", "drafter")
-STATUSES = ("joining", "up", "down")
+ROLES = ("coordinator", "target", "drafter", "standby")
+# suspect: heartbeats stopped, may come back. draining: the owner is back,
+# the Mac finishes the current answer and takes nothing new.
+STATUSES = ("joining", "up", "down", "suspect", "draining")
 
 
 class EventLog:
@@ -87,6 +89,10 @@ class Telemetry:
 
     def emit(self, kind, **fields):
         self._log.emit(kind, **fields)
+
+    def set_lanes(self, lanes):
+        """Activity lane index -> node id, when a re-plan moves layers between Macs."""
+        self._lanes = dict(lanes.items()) if isinstance(lanes, dict) else dict(enumerate(lanes))
 
     def node(self, node, status, *, role, label=None, layers=None, ram_gb=None):
         """A Mac joins (`joining` while it loads, then `up`) or leaves (`down`)."""

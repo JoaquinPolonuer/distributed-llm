@@ -13,9 +13,13 @@ REQUIRED = {
     # back to labelled estimates and assumptions without them.
     "power": ("node", "watts"),
     "egress": ("node", "external"),
+    # Written by the office gateway (python -m gateway serve).
+    "plan": ("stages",),
+    "failover": ("at_token", "lost"),
+    "fleet": ("node", "state"),
 }
-STATUSES = ("joining", "up", "down")
-ROLES = ("coordinator", "target", "drafter")
+STATUSES = ("joining", "up", "down", "suspect", "draining")
+ROLES = ("coordinator", "target", "drafter", "standby")
 
 
 class InvalidEvent(ValueError):
@@ -78,6 +82,14 @@ def validate(event):
             raise InvalidEvent("external debe ser una lista de direcciones")
         if not _integer(connections) or connections < 0:
             raise InvalidEvent("connections debe ser un entero no negativo")
+    if kind == "failover":
+        lost, gap = event["lost"], event.get("gap_s", 0)
+        if not (isinstance(lost, list) and all(isinstance(x, str) for x in lost)):
+            raise InvalidEvent("lost debe ser una lista de nodos")
+        if not _integer(event["at_token"]) or event["at_token"] < 0 or not _number(gap):
+            raise InvalidEvent("at_token y gap_s deben ser números")
+    if kind == "plan" and not isinstance(event["stages"], list):
+        raise InvalidEvent("stages debe ser una lista")
     if kind == "request_start" and not isinstance(event.get("team", ""), (str, type(None))):
         raise InvalidEvent("team debe ser texto")
     return event
